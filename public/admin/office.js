@@ -2954,9 +2954,13 @@
     } catch (_) { /* badge is best-effort — never break the office view */ }
   };
 
+  const FAHMY_PLAN_AR = { design: 'يوم تصميم فستان جديد', channel: 'يوم حملة تسويق على قناة واحدة', content: 'يوم بوست أو ريل جديد', market: 'يوم قراءة السوق والمنافسين', ops: 'يوم تشغيل وعمليات', loyalty: 'يوم عناية وولاء العميلات' };
   function officeFahmyIdeaHtml(idea, compact) {
     const facts = idea && Array.isArray(idea.facts) ? idea.facts : [];
     const steps = idea && Array.isArray(idea.steps) ? idea.steps : [];
+    const analysis = idea && typeof idea.analysis_ar === 'string' ? idea.analysis_ar.trim() : '';
+    const measure = idea && typeof idea.measure_ar === 'string' ? idea.measure_ar.trim() : '';
+    const planAr = idea && idea.plan_kind && FAHMY_PLAN_AR[idea.plan_kind] ? FAHMY_PLAN_AR[idea.plan_kind] : '';
     const dayAr = officeArDate(idea.day ? idea.day + 'T09:00:00Z' : new Date().toISOString());
     return `
       <div style="border:1px solid #dbe4ef;border-radius:14px;padding:14px 16px;background:#f8fafc">
@@ -2968,7 +2972,12 @@
               ? `<span class="of-pill ok" title="اتحضرت ببحث الذكاء الاصطناعي على بيانات النظام الحقيقية">🔎 بحث بالذكاء الاصطناعي — من بيانات النظام</span>`
               : `<span class="of-pill test" title="اتحضرت محليًا من بيانات النظام الحقيقية">محلية — من بيانات النظام</span>`)}
         </div>
-        ${compact ? '' : `<div style="font-size:11px;color:#8a93a3;margin-top:2px">${esc(dayAr)} — من بيانات النظام الحقيقية</div>`}
+        ${compact ? '' : `<div style="font-size:11px;color:#8a93a3;margin-top:2px">${esc(dayAr)} — من بيانات النظام الحقيقية${planAr ? ' · خطة الفريق: ' + esc(planAr) : ''}</div>`}
+        ${!compact && analysis ? `
+        <div style="margin-top:10px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+          <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 تفكير المدير قبل الفكرة</div>
+          <div style="font-size:12.5px;line-height:1.8;color:#31517d;white-space:pre-wrap">${esc(analysis)}</div>
+        </div>` : ''}
         <div style="margin-top:10px;white-space:pre-wrap;line-height:1.9;font-size:13.5px;color:#243b53">${esc(idea.body_ar)}</div>
         ${facts.length ? `
           <div style="margin-top:12px">
@@ -2983,6 +2992,11 @@
             <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#243b53">
               ${steps.map(st => `<li>${esc(st)}</li>`).join('')}
             </ol>
+          </div>` : ''}
+        ${!compact && measure ? `
+          <div style="margin-top:10px;background:#f0faf1;border:1px solid #d8ecd9;border-radius:11px;padding:10px 12px">
+            <div style="font-size:12px;font-weight:800;color:#14532d;margin-bottom:4px">📏 إزاي نعرف إن الفكرة نجحت</div>
+            <div style="font-size:12.5px;line-height:1.8;color:#1a5c2e;white-space:pre-wrap">${esc(measure)}</div>
           </div>` : ''}
       </div>`;
   }

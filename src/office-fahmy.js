@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS fahmy_ideas (
   steps_json TEXT NOT NULL DEFAULT '[]',
   source TEXT NOT NULL DEFAULT 'real-data',
   ai_model TEXT NOT NULL DEFAULT '',
+  plan_kind TEXT NOT NULL DEFAULT '',
+  analysis_ar TEXT NOT NULL DEFAULT '',
+  measure_ar TEXT NOT NULL DEFAULT '',
   is_new INTEGER NOT NULL DEFAULT 1,
   created_at REAL NOT NULL,
   read_at REAL
@@ -41,6 +44,15 @@ function ensureFahmySchema() {
   const cols = db.pragma('table_info(fahmy_ideas)').map(c => c.name);
   if (!cols.includes('ai_model')) {
     db.exec("ALTER TABLE fahmy_ideas ADD COLUMN ai_model TEXT NOT NULL DEFAULT ''");
+  }
+  if (!cols.includes('plan_kind')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN plan_kind TEXT NOT NULL DEFAULT ''");
+  }
+  if (!cols.includes('analysis_ar')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN analysis_ar TEXT NOT NULL DEFAULT ''");
+  }
+  if (!cols.includes('measure_ar')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN measure_ar TEXT NOT NULL DEFAULT ''");
   }
 }
 ensureFahmySchema();
@@ -85,6 +97,21 @@ function collectBrief() {
   brief.lateCount = get(
     `SELECT COUNT(*) n FROM orders WHERE status NOT IN ('delivered','cancelled') AND promise_date IS NOT NULL AND promise_date < ?`, today
   ).n;
+
+  // marketing-manager data: real channel performance + top sellers + season
+  brief.channels = all(
+    `SELECT channel, COUNT(*) n, SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) done
+     FROM orders GROUP BY channel ORDER BY n DESC`
+  ).map(c => ({ channel: c.channel, orders: c.n, delivered: c.done || 0 }));
+  brief.topStyles = all(
+    `SELECT s.name, SUM(oi.qty) sold FROM order_items oi JOIN styles s ON s.id = oi.style_id
+     GROUP BY oi.style_id ORDER BY sold DESC LIMIT 3`
+  ).map(x => ({ name: x.name, sold: x.sold || 0 }));
+  const m = Number(String(today).slice(5, 7));
+  brief.seasonAr = (m <= 2 || m === 12)
+    ? 'الشتاء — موسم جوازات وأعراس الشتاء'
+    : (m <= 5 ? 'الربيع — مناسبات التخرج وأعراس الربيع'
+      : (m <= 8 ? 'الصيف — أعراس الصيف والإجازات' : 'الخريف — تجهيز شتاء قادم ومناسبات الأعياد'));
 
   // 2) active made orders missing core measurements (cutting is blocked).
   // Orders with custom_pending items are skipped — their sizing follows the
@@ -369,28 +396,32 @@ function topicsFromBrief(b) {
   return T;
 }
 
-/* Daily ANGLE rotation: the research brief is dominated by operational urgency
-   (late deliveries first), so the AI kept picking the same angle every day —
-   exactly what the owner noticed. Now each day gets an explicit steering angle
-   (cycling through the eight data-backed topic families) plus the recent idea
-   titles so the model must NOT repeat or closely imitate them. */
-const STEER_LABELS = [
-  'التسليم والشحن وتجربة الاستلام',
-  'المتأخرات في مواعيد التسليم ومتابعة العميلات',
-  'المقاسات الناقصة ووقف القص',
-  'القطع الجاهزة اللي مستنية التسليم',
-  'عروض الأسعار المعلقة من غير رد',
-  'النماذج اللي ناقصها وصف تسويقي قوي',
-  'العناية بالفساتين بعد الاستلام وطرق صيانتها',
-  'قنوات التواصل مع العميلات وأفكار رسائل المتابعة',
+/* The owner's vision (29.11): فهمي thinks like a FULL marketing team — a
+   weekly plan rotating through six day-kinds (new dress design, single-channel
+   campaign, post/reel content, market & competitor reading, operations,
+   care & loyalty), each anchored to real system data + the AI's market
+   knowledge, never invented numbers. */
+const WEEK_PLAN = [
+  { kind: 'design', label_ar: 'يوم تصميم فستان جديد',
+    hint_ar: 'اقترح فستان جديد ينفذ النهاردة: القصة والهجرة اللونية والميزة التفريقية، مبني على أكثر الموديلات مبيعًا في top_styles والموسم الحالي في season.' },
+  { kind: 'channel', label_ar: 'يوم حملة تسويق على قناة واحدة',
+    hint_ar: 'اختار قناة واحدة من قنوات النظام الحقيقية في channels (الأعلى طلبات أو الأقل استغلالًا ووضّح ليه) وابنِ حملة كاملة لها: رسالة الحملة وتوقيتها وماذا نعرض فيها.' },
+  { kind: 'content', label_ar: 'يوم بوست أو ريل جديد',
+    hint_ar: 'اقترح بوست أو ريل جاهز للنشر اليوم: الفكرة، النص المقترح كاملًا، لقطة التصوير، وأفضل وقت نشر على القناة الأنسب.' },
+  { kind: 'market', label_ar: 'يوم قراءة السوق والمنافسين',
+    hint_ar: 'اقرأ السوق من خبرتك العامة في فساتين الطلب على المقاس في مصر: ما يقدمه المنافسون عمومًا، وكيف تتميز MAVI — من غير اختراع أرقام أو أسماء منافسين.' },
+  { kind: 'ops', label_ar: 'يوم تشغيل وعمليات',
+    hint_ar: 'ركّز على أرقام التشغيل الحقيقية (التأخير أو المقاسات الناقصة أو الجاهز للتسليم) وخطة تنفيذ عملية النهاردة.' },
+  { kind: 'loyalty', label_ar: 'يوم عناية وولاء العميلات',
+    hint_ar: 'فكرة عناية أو ولاء: دليل العناية بالفساتين بعد الاستلام، لمسة متابعة بعد التسليم، أو سبب يجعل العميلة تعود وتطلب مرة أخرى.' },
 ];
 function dailySteer(day, recentTitles = []) {
   const dayNum = Math.floor(new Date(String(day) + 'T00:00:00Z').getTime() / 864e5);
-  const label = STEER_LABELS[((dayNum % STEER_LABELS.length) + STEER_LABELS.length) % STEER_LABELS.length];
+  const slot = WEEK_PLAN[((dayNum % WEEK_PLAN.length) + WEEK_PLAN.length) % WEEK_PLAN.length];
   const avoid = (Array.isArray(recentTitles) ? recentTitles : [])
     .filter(t => typeof t === 'string' && t.trim().length > 0)
     .slice(0, 4);
-  return { label, avoid };
+  return { kind: slot.kind, label: slot.label_ar, hint: slot.hint_ar, avoid };
 }
 
 function buildIdeaForDay(day) {
@@ -421,6 +452,9 @@ function rowToIdea(row) {
     steps,
     source: row.source,
     ai_model: row.ai_model || '',
+    plan_kind: row.plan_kind || '',
+    analysis_ar: row.analysis_ar || '',
+    measure_ar: row.measure_ar || '',
     is_new: !!row.is_new,
     created_at: row.created_at,
     read_at: row.read_at || null,
@@ -474,6 +508,11 @@ function sanitizeBriefForAi(b) {
     delivered_last_two_weeks: b.deliveredRecent,
     week_orders: b.weekOrders,
     top_channel: b.topChannel ? { channel: CHANNEL_AR[b.topChannel.channel] || b.topChannel.channel, orders: b.topChannel.n } : null,
+    channels: (b.channels || []).slice(0, 4).map(c => ({
+      channel: CHANNEL_AR[c.channel] || c.channel, orders: c.orders, delivered: c.delivered,
+    })),
+    top_styles: (b.topStyles || []).map(x => ({ name: x.name, sold: x.sold })),
+    season: b.seasonAr || '',
   };
 }
 
@@ -525,6 +564,9 @@ async function tryAiIdea(brief, options = {}) {
           steps: Array.isArray(out.steps) ? out.steps : [],
           facts: briefFacts(brief),
           model: String(out.model_reported || ''),
+          analysis_ar: typeof out.analysis_ar === 'string' ? out.analysis_ar : '',
+          measure_ar: typeof out.measure_ar === 'string' ? out.measure_ar : '',
+          plan_kind: options.steer && options.steer.kind ? options.steer.kind : '',
         };
       }
       return null;
@@ -543,6 +585,9 @@ async function tryAiIdea(brief, options = {}) {
           steps: Array.isArray(out.steps) ? out.steps : [],
           facts: briefFacts(brief),
           model: String(out.model_reported || 'pollinations:openai'),
+          analysis_ar: typeof out.analysis_ar === 'string' ? out.analysis_ar : '',
+          measure_ar: typeof out.measure_ar === 'string' ? out.measure_ar : '',
+          plan_kind: options.steer && options.steer.kind ? options.steer.kind : '',
         };
       }
       return null;
@@ -559,11 +604,12 @@ async function tryAiIdea(brief, options = {}) {
 
 function localIdeaForDay(day) {
   const pick = buildIdeaForDay(day);
+  const steer = dailySteer(day, []);
   run(
-    `INSERT OR IGNORE INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at)
-     VALUES(?,?,?,?,?,?,?,?,1,?)`,
+    `INSERT OR IGNORE INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, plan_kind)
+     VALUES(?,?,?,?,?,?,?,?,1,?,?)`,
     `fahmy-${day}`, day, pick.topic, pick.title, pick.body,
-    JSON.stringify(pick.facts || []), JSON.stringify(pick.steps || []), 'real-data', Date.now()
+    JSON.stringify(pick.facts || []), JSON.stringify(pick.steps || []), 'real-data', Date.now(), steer.kind || ''
   );
   return get('SELECT * FROM fahmy_ideas WHERE day = ?', day);
 }
@@ -578,11 +624,12 @@ async function ensureTodayIdea(options = {}) {
         try {
           const brief = collectBrief();
           const recentTitles = listRecent(5).filter(i => i.day !== day).map(i => i.title_ar);
-          const ai = await tryAiIdea(brief, { ...options, steer: dailySteer(day, recentTitles) });
+          const steer = dailySteer(day, recentTitles);
+          const ai = await tryAiIdea(brief, { ...options, steer });
           if (ai) {
             run(
-              `INSERT INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, ai_model)
-               VALUES(?,?,?,?,?,?,?,'ai',1,?,?)
+              `INSERT INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, ai_model, plan_kind, analysis_ar, measure_ar)
+               VALUES(?,?,?,?,?,?,?,'ai',1,?,?,?,?,?)
                ON CONFLICT(day) DO UPDATE SET
                  topic = excluded.topic,
                  title_ar = excluded.title_ar,
@@ -591,10 +638,13 @@ async function ensureTodayIdea(options = {}) {
                  steps_json = excluded.steps_json,
                  source = 'ai',
                  ai_model = excluded.ai_model,
+                 plan_kind = excluded.plan_kind,
+                 analysis_ar = excluded.analysis_ar,
+                 measure_ar = excluded.measure_ar,
                  is_new = 1`,
               `fahmy-${day}`, day, ai.topic, ai.title, ai.body,
               JSON.stringify(ai.facts || []), JSON.stringify(ai.steps || []),
-              Date.now(), ai.model || ''
+              Date.now(), ai.model || '', steer.kind || '', ai.analysis_ar || '', ai.measure_ar || ''
             );
           } else {
             FAHMY_AI_LAST_FAIL = Date.now();
