@@ -212,9 +212,11 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
   const freeStub = (body) => {
   freeLastBody = body;
     const content = JSON.stringify({
+      analysis: 'حللت أرقام النظام النهاردة وقرأت السوق من خبرتي في فساتين المقاسات في مصر: الموسم الحالي مناسب والقنوات فيها فرصة واضحة. القرار: نبدأ بالزاوية دي لأنها الأعلى أثر حقيقي دلوقتي بدون أي مخاطرة على التشغيل اليومي للبراند ومبني على الأرقام.',
       title: 'فكرة الوكيل المجاني بعد البحث في الأرقام',
       body: 'عملت بحث شامل في أرقام النظام النهاردة ولقيت إن في فرصة كبيرة جدًا لتحسين المتأخرات والتسليمات الجاهزة عندنا في البراند بشكل واضح ومميز اليوم بكل تفاصيلها العملية والعملية جدًا للتنفيذ الفوري_without_any_delay.',
       steps: ['خطوة أولى واضحة', 'خطوة تانية عملية', 'خطوة تالتة سريعة'],
+      measure: 'نعرف إنها نجحت لو نفذتِ أول خطوتين النهاردة وسجلتي النتيجة على الطلب.',
     });
     return Promise.resolve({ status: 200, raw: Buffer.from(JSON.stringify({
       choices: [{ message: { content }, finish_reason: 'stop' }],
@@ -223,6 +225,10 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
   const upgraded = await F.ensureTodayIdea({ transport: garbageStub, freeTransport: freeStub });
   assert.strictEqual(upgraded.source, 'ai', 'the keyless free agent must rescue the day when the gated provider fails');
   assert.strictEqual(upgraded.ai_model, 'pollinations:openai', 'the free agent is attributed honestly');
+  // manager mode: the analysis + success-measure ride along and get persisted
+  assert.ok(upgraded.analysis_ar && upgraded.analysis_ar.length >= 40, 'the manager analysis arrives and is kept');
+  assert.ok(upgraded.measure_ar && upgraded.measure_ar.length >= 20, 'the success measure arrives and is kept');
+  assert.ok(upgraded.plan_kind && upgraded.plan_kind.length >= 3, 'the day plan kind is stamped on the idea');
   assert.ok(upgraded.body_ar.length > 150, 'free-agent ideas carry full details');
 
   // 4) free-agent payload privacy: no codes either
@@ -245,12 +251,25 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
   const freeUserPayload = JSON.parse(freeLastBody.messages[1].content);
   assert.ok(typeof freeUserPayload.angle === 'string' && freeUserPayload.angle.length > 5, 'the free agent must receive a daily angle steer');
   assert.ok(Array.isArray(freeUserPayload.avoid_recent_titles), 'the free agent must receive the recent idea titles to avoid repeating them');
+  // manager data: real channel performance + top sellers + season — aggregates only
+  assert.ok(Array.isArray(freeUserPayload.data.channels) && freeUserPayload.data.channels.length >= 1, 'real channel performance rides along');
+  assert.ok(Array.isArray(freeUserPayload.data.top_styles) && freeUserPayload.data.top_styles.length >= 1, 'top sellers ride along');
+  assert.ok(freeUserPayload.data.season && freeUserPayload.data.season.length > 10, 'the real season context rides along');
+  assert.strictEqual(JSON.stringify(freeUserPayload.data).includes('سعاد'), false, 'no customer names in the manager brief');
+  assert.strictEqual(/MV-\d/.test(JSON.stringify(freeUserPayload.data)), false, 'no order codes in the manager brief');
   const steerA = F.dailySteer('2026-11-27', ['فكرة قديمة']);
   const steerB = F.dailySteer('2026-11-28', ['فكرة قديمة']);
   const steerA2 = F.dailySteer('2026-11-27', []);
   assert.strictEqual(steerA.label, steerA2.label, 'the same day always steers the same angle');
   assert.notStrictEqual(steerA.label, steerB.label, 'consecutive days must rotate the angle — no more one-track thinking');
   assert.deepStrictEqual(steerA.avoid, ['فكرة قديمة'], 'recent titles ride along as the no-repeat list');
+  // weekly marketing plan: six day-kinds cycle with an execution hint
+  assert.ok(steerA.kind && steerA.hint && steerA.hint.length > 20, 'every day carries a plan kind and a real execution hint');
+  const kinds = new Set();
+  for (let i = 0; i < 6; i++) kinds.add(F.dailySteer('2026-12-0' + (i + 1), []).kind);
+  assert.strictEqual(kinds.size, 6, 'the week covers SIX different day-kinds: ' + [...kinds].join(','));
+  const freePlan = JSON.parse(freeLastBody.messages[1].content);
+  assert.ok(freePlan.plan_hint && freePlan.plan_hint.length > 20, 'the engine receives the day plan hint');
 
   // 5) source==='ai' -> no more provider calls today (steady state is instant)
   const again = await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('must not be called')), freeTransport: () => Promise.reject(new Error('must not be called')) });

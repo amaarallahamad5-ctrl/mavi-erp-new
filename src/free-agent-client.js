@@ -59,12 +59,17 @@ function buildFahmyFreeBody(brief, steer = null) {
     throw new Error('invalid_fahmy_brief');
   }
   const steerLabel = steer && typeof steer.label === 'string' ? steer.label.slice(0, 120) : '';
+  const steerHint = steer && typeof steer.hint === 'string' ? steer.hint.slice(0, 300) : '';
   const steerAvoid = steer && Array.isArray(steer.avoid) ? steer.avoid.filter(x => typeof x === 'string').slice(0, 4) : [];
   const systemPrompt =
-    'أنت فهمي، مسئول التسويق المحترف في براند MAVI لتفصيل الفساتين على المقاس، وبتجهز للمالكة فكرة واحدة كل يوم ' +
-    'بعد بحث عميق في بيانات النظام المعطاة (أرقام حقيقية لحظة الفحص). ' +
+    'أنت فهمي، مدير تسويق محترف خبير لبراند MAVI لتفصيل الفساتين على المقاس — تفكر نيابة عن فريق تسويق كامل ' +
+    '(باحث بيانات، مستشار سوق ومنافسين، خبير محتوى وقنوات، مخطط تنفيذ)، وبتجهز للمالكة فكرة واحدة كل يوم ' +
+    'بعد بحث عميق في بيانات النظام المعطاة (أرقام حقيقية لحظة الفحص). فكر على مهلك كأنك مدير قوي: ' +
+    'أولا حلل الموقف من الأرقام، ثانيا اقرأ السوق والموسم والمنافسين من خبرتك العامة في سوق فساتين الطلب على المقاس في مصر ' +
+    '(اتجاهات البحث والمنصات من معرفتك بالسوق — ومن غير اختراع أي رقم أو اسم منافس)، ثالثا خذ قرارك وعلّل، ' +
+    'رابعا اكتب الفكرة وخطة تنفيذها، خامسا حدد كيف نقيس نجاحها. ' +
     (steerLabel
-      ? 'ابنِ فكرة النهاردة على زاوية اليوم المحددة في angle، ولو الأرقام المتعلقة بها صفر أو مش موجودة في البيانات اختر أقرب زاوية حقيقية موجودة ووضّح السبب جوة الفكرة؛ ' +
+      ? 'ابنِ فكرة النهاردة على خطة اليوم المحددة في angle مع الالتزام بـ plan_hint، ولو الأرقام المتعلقة بها صفر أو مش موجودة في البيانات اختر أقرب زاوية حقيقية موجودة ووضّح السبب داخل التحليل؛ ' +
         'وممنوع التكرار أو التشابه القريب مع العناوين الموجودة في avoid_recent_titles (دي أفكار أيام سابقة)؛ '
       : '') +
     'قواعد إلزامية: استخدم فقط الأرقام والحقائق الموجودة في البيانات المعطاة — ممنوع تمامًا اختراع أي رقم أو حالة؛ ' +
@@ -73,7 +78,9 @@ function buildFahmyFreeBody(brief, steer = null) {
     'الفكرة لازم تكون قوية وعملية: تشرح الموقف بالأرقام، توضّح ليه دي أولوية، وتدي خطة عمل واضحة قابلة للتنفيذ النهاردة؛ ' +
     'التفاصيل الكاملة مطلوبة — من ٧٠٠ إلى ١٦٠٠ حرف بسطور قصيرة منظمة؛ ' +
     'ممنوع أي إرسال تلقائي أو وعد بالتواصل مع العميلات نيابة عن المالكة. ' +
-    'أعد JSON فقط بمفاتيح: title (عنوان قوي محدد حتى ١٤٠ حرف)، body (التفاصيل الكاملة)، steps (مصفوفة من ٣ إلى ٦ خطوات عملية قصيرة).';
+    'أعد JSON فقط بمفاتيح: analysis (تحليل المدير قبل الفكرة — الموقف من الأرقام + قراءة السوق والموسم والمنافسين + القرار وليه، من ١٢٠ إلى ٩٠٠ حرف)، ' +
+    'title (عنوان قوي محدد حتى ١٤٠ حرف)، body (التفاصيل الكاملة من ٧٠٠ إلى ١٦٠٠ حرف)، steps (مصفوفة من ٣ إلى ٦ خطوات عملية قصيرة)، ' +
+    'measure (إزاي نعرف إن الفكرة نجحت — من علامة لتلات علامات بسيطة، حتى ٣٠٠ حرف).';
   return {
     model: FREE_AGENT_MODEL,
     referrer: 'mavi-erp',
@@ -85,13 +92,13 @@ function buildFahmyFreeBody(brief, steer = null) {
         content: JSON.stringify({
           task: 'fahmy_daily_idea',
           data: brief,
-          ...(steerLabel ? { angle: steerLabel, avoid_recent_titles: steerAvoid } : {}),
+          ...(steerLabel ? { angle: steerLabel, plan_hint: steerHint, avoid_recent_titles: steerAvoid } : {}),
           note: 'كل الأرقام في data حقيقية من قاعدة بيانات النظام لحظة الفحص — التحليل مبني عليها فقط',
         }),
       },
     ],
     stream: false,
-    max_tokens: 1500,
+    max_tokens: 2400,
     temperature: 0.35,
   };
 }
@@ -127,7 +134,11 @@ function parseFahmyFreeResponse(status, rawBuffer) {
       .filter(x => typeof x === 'string' && x.trim().length >= 3 && x.trim().length <= 220)
       .map(x => x.trim());
   }
-  return { title, body: bodyText, steps, model_reported: 'pollinations:openai' };
+  const analysis = typeof idea.analysis === 'string' && idea.analysis.trim().length >= 40 && idea.analysis.trim().length <= 1100
+    ? idea.analysis.trim() : '';
+  const measure = typeof idea.measure === 'string' && idea.measure.trim().length >= 20 && idea.measure.trim().length <= 380
+    ? idea.measure.trim() : '';
+  return { title, body: bodyText, steps, analysis_ar: analysis, measure_ar: measure, model_reported: 'pollinations:openai' };
 }
 
 /* Gated keyless generation: explicit brief (+ injectable transport for tests).
