@@ -54,13 +54,19 @@ function extractJsonObject(text) {
   return s.slice(start, end + 1);
 }
 
-function buildFahmyFreeBody(brief) {
+function buildFahmyFreeBody(brief, steer = null) {
   if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
     throw new Error('invalid_fahmy_brief');
   }
+  const steerLabel = steer && typeof steer.label === 'string' ? steer.label.slice(0, 120) : '';
+  const steerAvoid = steer && Array.isArray(steer.avoid) ? steer.avoid.filter(x => typeof x === 'string').slice(0, 4) : [];
   const systemPrompt =
     'أنت فهمي، مسئول التسويق المحترف في براند MAVI لتفصيل الفساتين على المقاس، وبتجهز للمالكة فكرة واحدة كل يوم ' +
     'بعد بحث عميق في بيانات النظام المعطاة (أرقام حقيقية لحظة الفحص). ' +
+    (steerLabel
+      ? 'ابنِ فكرة النهاردة على زاوية اليوم المحددة في angle، ولو الأرقام المتعلقة بها صفر أو مش موجودة في البيانات اختر أقرب زاوية حقيقية موجودة ووضّح السبب جوة الفكرة؛ ' +
+        'وممنوع التكرار أو التشابه القريب مع العناوين الموجودة في avoid_recent_titles (دي أفكار أيام سابقة)؛ '
+      : '') +
     'قواعد إلزامية: استخدم فقط الأرقام والحقائق الموجودة في البيانات المعطاة — ممنوع تمامًا اختراع أي رقم أو حالة؛ ' +
     'ممنوع ذكر أي اسم عميلة أو رقم هاتف أو سعر أو تكلفة؛ ' +
     'عربي بسيط مفهوم بصوت فهمي مباشر للمالكة، بدون مصطلحات تقنية وبدون ذكر أي مزود خدمة أو ذكاء اصطناعي؛ ' +
@@ -79,6 +85,7 @@ function buildFahmyFreeBody(brief) {
         content: JSON.stringify({
           task: 'fahmy_daily_idea',
           data: brief,
+          ...(steerLabel ? { angle: steerLabel, avoid_recent_titles: steerAvoid } : {}),
           note: 'كل الأرقام في data حقيقية من قاعدة بيانات النظام لحظة الفحص — التحليل مبني عليها فقط',
         }),
       },
@@ -130,7 +137,7 @@ async function generateFahmyIdeaFree(brief, options = {}) {
   const transport = typeof options.transport === 'function'
     ? options.transport
     : createFreeAgentTransport({ timeoutMs: options.timeoutMs || 22000 });
-  const body = buildFahmyFreeBody(brief);
+  const body = buildFahmyFreeBody(brief, options.steer || null);
   let parsed;
   try {
     const { status, raw } = await transport(body);

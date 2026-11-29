@@ -369,6 +369,30 @@ function topicsFromBrief(b) {
   return T;
 }
 
+/* Daily ANGLE rotation: the research brief is dominated by operational urgency
+   (late deliveries first), so the AI kept picking the same angle every day —
+   exactly what the owner noticed. Now each day gets an explicit steering angle
+   (cycling through the eight data-backed topic families) plus the recent idea
+   titles so the model must NOT repeat or closely imitate them. */
+const STEER_LABELS = [
+  'التسليم والشحن وتجربة الاستلام',
+  'المتأخرات في مواعيد التسليم ومتابعة العميلات',
+  'المقاسات الناقصة ووقف القص',
+  'القطع الجاهزة اللي مستنية التسليم',
+  'عروض الأسعار المعلقة من غير رد',
+  'النماذج اللي ناقصها وصف تسويقي قوي',
+  'العناية بالفساتين بعد الاستلام وطرق صيانتها',
+  'قنوات التواصل مع العميلات وأفكار رسائل المتابعة',
+];
+function dailySteer(day, recentTitles = []) {
+  const dayNum = Math.floor(new Date(String(day) + 'T00:00:00Z').getTime() / 864e5);
+  const label = STEER_LABELS[((dayNum % STEER_LABELS.length) + STEER_LABELS.length) % STEER_LABELS.length];
+  const avoid = (Array.isArray(recentTitles) ? recentTitles : [])
+    .filter(t => typeof t === 'string' && t.trim().length > 0)
+    .slice(0, 4);
+  return { label, avoid };
+}
+
 function buildIdeaForDay(day) {
   const brief = collectBrief();
   const topics = topicsFromBrief(brief);
@@ -492,7 +516,7 @@ async function tryAiIdea(brief, options = {}) {
       try { cfg.validate(); ready = true; } catch (_) { ready = false; }
       if (!ready) return null;
       const transport = options.transport || or.createLiveTransport({ timeoutMs: 18000 });
-      const out = await or.generateFahmyIdea(cfg, { brief: sanitized, transport });
+      const out = await or.generateFahmyIdea(cfg, { brief: sanitized, transport, steer: options.steer });
       if (out && out.title && out.body) {
         return {
           topic: 'ai_research',
@@ -510,7 +534,7 @@ async function tryAiIdea(brief, options = {}) {
     try {
       const fa = require('./free-agent-client');
       if (!fa.freeAgentEnabled()) return null;
-      const out = await fa.generateFahmyIdeaFree(sanitized, { transport: options.freeTransport, timeoutMs: 22000 });
+      const out = await fa.generateFahmyIdeaFree(sanitized, { transport: options.freeTransport, timeoutMs: 22000, steer: options.steer });
       if (out && out.title && out.body) {
         return {
           topic: 'ai_research',
@@ -553,7 +577,8 @@ async function ensureTodayIdea(options = {}) {
       fahmyAiInflight = (async () => {
         try {
           const brief = collectBrief();
-          const ai = await tryAiIdea(brief, options);
+          const recentTitles = listRecent(5).filter(i => i.day !== day).map(i => i.title_ar);
+          const ai = await tryAiIdea(brief, { ...options, steer: dailySteer(day, recentTitles) });
           if (ai) {
             run(
               `INSERT INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, ai_model)
@@ -598,7 +623,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },

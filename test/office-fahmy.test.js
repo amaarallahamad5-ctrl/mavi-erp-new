@@ -241,6 +241,17 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
   assert.strictEqual(assisted.source, 'ai', 'the key engine must lead the owner-triggered upgrade');
   assert.ok(assisted.ai_model.includes('deepseek'), 'the assistant engine is attributed honestly');
 
+  // 4c) daily ANGLE rotation + anti-repetition: the AI gets an explicit steer
+  const freeUserPayload = JSON.parse(freeLastBody.messages[1].content);
+  assert.ok(typeof freeUserPayload.angle === 'string' && freeUserPayload.angle.length > 5, 'the free agent must receive a daily angle steer');
+  assert.ok(Array.isArray(freeUserPayload.avoid_recent_titles), 'the free agent must receive the recent idea titles to avoid repeating them');
+  const steerA = F.dailySteer('2026-11-27', ['فكرة قديمة']);
+  const steerB = F.dailySteer('2026-11-28', ['فكرة قديمة']);
+  const steerA2 = F.dailySteer('2026-11-27', []);
+  assert.strictEqual(steerA.label, steerA2.label, 'the same day always steers the same angle');
+  assert.notStrictEqual(steerA.label, steerB.label, 'consecutive days must rotate the angle — no more one-track thinking');
+  assert.deepStrictEqual(steerA.avoid, ['فكرة قديمة'], 'recent titles ride along as the no-repeat list');
+
   // 5) source==='ai' -> no more provider calls today (steady state is instant)
   const again = await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('must not be called')), freeTransport: () => Promise.reject(new Error('must not be called')) });
   assert.strictEqual(again.source, 'ai');
