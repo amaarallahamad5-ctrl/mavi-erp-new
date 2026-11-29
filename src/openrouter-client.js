@@ -543,7 +543,7 @@ async function generateMarketingDraft(config, options = {}) {
      validates shape/lengths); zero provider-speak reaches the owner
    - same contract as the marketing drafts: one-shot transport, no retries,
      free models only, human (the owner) decides everything. */
-function buildFahmyBody(brief, model) {
+function buildFahmyBody(brief, model, steer = null) {
   if (
     model !== 'openrouter/free' &&
     !/^[a-z0-9][a-z0-9._-]{0,79}\/[a-z0-9][a-z0-9._-]{0,119}:free$/.test(String(model || ''))
@@ -553,9 +553,15 @@ function buildFahmyBody(brief, model) {
   if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
     throw new ProviderError('invalid_fahmy_brief');
   }
+  const steerLabel = steer && typeof steer.label === 'string' ? steer.label.slice(0, 120) : '';
+  const steerAvoid = steer && Array.isArray(steer.avoid) ? steer.avoid.filter(x => typeof x === 'string').slice(0, 4) : [];
   const systemPrompt =
     'أنت فهمي، مسئول التسويق المحترف في براند MAVI لتفصيل الفساتين على المقاس، وبتجهز للمالكة فكرة واحدة كل يوم ' +
     'بعد بحث عميق في بيانات النظام المعطاة (أرقام حقيقية لحظة الفحص). ' +
+    (steerLabel
+      ? 'ابنِ فكرة النهاردة على زاوية اليوم المحددة في angle، ولو الأرقام المتعلقة بها صفر أو مش موجودة في البيانات اختر أقرب زاوية حقيقية موجودة ووضّح السبب جوة الفكرة؛ ' +
+        'وممنوع التكرار أو التشابه القريب مع العناوين الموجودة في avoid_recent_titles (دي أفكار أيام سابقة)؛ '
+      : '') +
     'قواعد إلزامية: استخدم فقط الأرقام والحقائق الموجودة في البيانات المعطاة — ممنوع تمامًا اختراع أي رقم أو حالة؛ ' +
     'ممنوع ذكر أي اسم عميلة أو رقم هاتف أو سعر أو تكلفة؛ ' +
     'عربي بسيط مفهوم بصوت فهمي مباشر للمالكة، بدون مصطلحات تقنية وبدون ذكر أي مزود خدمة أو ذكاء اصطناعي أو نماذج لغوية؛ ' +
@@ -572,6 +578,7 @@ function buildFahmyBody(brief, model) {
         content: engineRefs().canonical({
           task: 'fahmy_daily_idea',
           data: brief,
+          ...(steerLabel ? { angle: steerLabel, avoid_recent_titles: steerAvoid } : {}),
           note: 'كل الأرقام والكودات في data حقيقية من قاعدة بيانات النظام لحظة الفحص — البحث والإ تحليل مبني عليها فقط',
         }),
       },
@@ -661,7 +668,7 @@ async function generateFahmyIdea(config, options = {}) {
   }
   let model = config.getModel();
   try { model = await resolveModel(config); } catch { model = config.getModel(); }
-  const body = buildFahmyBody(options.brief, model);
+  const body = buildFahmyBody(options.brief, model, options.steer || null);
   let parsed;
   try {
     parsed = await config.useKey(async (secret) => {
