@@ -2958,6 +2958,9 @@
   function officeFahmyIdeaHtml(idea, compact) {
     const facts = idea && Array.isArray(idea.facts) ? idea.facts : [];
     const steps = idea && Array.isArray(idea.steps) ? idea.steps : [];
+    const marks = idea && Array.isArray(idea.exec_marks) ? idea.exec_marks : [];
+    const execState = idea && idea.exec_state ? idea.exec_state : '';
+    const execDone = idea && Number.isInteger(idea.exec_done) ? idea.exec_done : marks.filter(Boolean).length;
     const analysis = idea && typeof idea.analysis_ar === 'string' ? idea.analysis_ar.trim() : '';
     const measure = idea && typeof idea.measure_ar === 'string' ? idea.measure_ar.trim() : '';
     const planAr = idea && idea.plan_kind && FAHMY_PLAN_AR[idea.plan_kind] ? FAHMY_PLAN_AR[idea.plan_kind] : '';
@@ -2988,10 +2991,22 @@
           </div>` : ''}
         ${steps.length ? `
           <div style="margin-top:12px">
-            <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:4px">الخطوات بالترتيب:</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+              <div style="font-size:12px;font-weight:700;color:#41566e">${compact ? 'الخطوات بالترتيب:' : 'خطوات التنفيذ — علمي على كل خطوة تخلصيها:'}</div>
+              ${!compact ? `<span class="of-pill ${execState === 'done' ? 'ok' : 'test'}">${execDone} / ${steps.length} اتنفذت</span>` : ''}
+            </div>
             <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#243b53">
-              ${steps.map(st => `<li>${esc(st)}</li>`).join('')}
+              ${steps.map((st, i) => (!compact && idea.day
+                ? `<li data-exec-step="${i}" onclick="officeFahmyToggleStep('${esc(idea.day)}', ${i})" style="cursor:pointer;user-select:none;${marks[i] ? 'text-decoration:line-through;color:#1a7f37;' : ''}"><span style="display:inline-block;width:18px;text-align:center;${marks[i] ? 'color:#1a7f37;font-weight:800;' : 'color:#8a93a3;'}">${marks[i] ? '☑' : '☐'}</span> ${esc(st)}</li>`
+                : `<li>${esc(st)}</li>`)).join('')}
             </ol>
+            ${!compact && execState === 'done' ? `
+              <div style="margin-top:10px;border:2px solid #1a7f37;border-radius:12px;background:#f0faf1;padding:12px;text-align:center">
+                <span style="font-size:15px;font-weight:800;color:#14532d">✅ الفكرة دي اتنفذت بالكامل — مبروك! 🎉</span>
+              </div>` : ''}
+            ${!compact && execState === 'started' ? `
+              <div style="margin-top:8px"><button type="button" class="btn ghost sm" onclick="officeFahmyResetExec('${esc(idea.day)}')">↺ صفّري علامات التنفيذ</button></div>` : ''}
+            ${!compact && !execState ? `<div style="margin-top:6px;font-size:11.5px;color:#8a93a3">أول ما تأشري على أول خطوة، التنفيذ يبدأ يتحفظ تلقائيًا.</div>` : ''}
           </div>` : ''}
         ${!compact && measure ? `
           <div style="margin-top:10px;background:#f0faf1;border:1px solid #d8ecd9;border-radius:11px;padding:10px 12px">
@@ -3015,7 +3030,13 @@
       const previous = Array.isArray(data.previous) ? data.previous : [];
       const engineLine = idea.source === 'ai'
         ? `<div id="of-fahmy-engine" style="margin-top:10px;font-size:12.5px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:8px 12px">✅ فكرة النهاردة اتحضرت ببحث ذكي على بيانات النظام الحقيقية${idea.ai_model ? ` <small style="color:#5a6b82">(محرك البحث: ${esc(idea.ai_model)})</small>` : ''}</div>`
-        : `<div id="of-fahmy-engine" style="margin-top:10px;font-size:12.5px;color:#7a4d00;background:#fcf8ee;border:1px solid #f0e3c7;border-radius:10px;padding:8px 12px">فهمي شغال دلوقتي بالتحليل المحلي لبيانات النظام — البحث الذكي مش متصل${data.ai_ready ? '' : (data.free_agent ? ' (بيحاول على الوكيل المجاني)' : '')}. مش هتأخر على فكرة، ولو اتصّل هيرقّي الفكرة لوحده.</div>`;
+        : (() => {
+            const st = data.ai_status;
+            const reason = st && !st.ok && st.error_ar ? `<br><small style="color:#8a6a1f">آخر محاولة بحث ذكي فشلت — السبب: ${esc(st.error_ar)}</small>` : '';
+            return `<div id="of-fahmy-engine" style="margin-top:10px;font-size:12.5px;color:#7a4d00;background:#fcf8ee;border:1px solid #f0e3c7;border-radius:10px;padding:8px 12px">فهمي شغال دلوقتي بالتحليل المحلي لبيانات النظام — البحث الذكي مش متصل${reason}. مش هتأخر على فكرة، ولو اتصّل هيرقّي الفكرة لوحده.
+              <div style="margin-top:8px"><button type="button" class="btn sm" id="of-fahmy-retry-btn" onclick="officeFahmyRetryAi()">🔁 حاول البحث الذكي تاني دلوقتي</button></div>
+            </div>`;
+          })();
       modal.innerHTML = `
         <h3 style="margin:0;color:#172b4b">🔔 فهمي بتاع التسويق — فكرة النهاردة</h3>
         <div class="sub" style="margin-top:4px">فكرة واحدة كل يوم مبنية على بحث في أرقام وطلبات وموديلات حقيقية من النظام — بلا موظفين وهمية وبلا كلام فضفاض.</div>
@@ -3053,6 +3074,45 @@
         <div class="of-error-box" style="margin-top:12px"><strong>تعذر تحميل فكرة النهاردة</strong>${esc((err && err.message) || '')}</div>
         <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
     }
+  };
+
+  window.officeFahmyToggleStep = async function (day, step) {
+    if (!isOwner()) return;
+    try {
+      await officeApi('/fahmy/exec', { method: 'POST', body: { day, step } });
+      await window.officeOpenFahmyModal();
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر تسجيل الخطوة');
+    }
+  };
+
+  window.officeFahmyResetExec = async function (day) {
+    if (!isOwner()) return;
+    try {
+      await officeApi('/fahmy/exec', { method: 'POST', body: { day, action: 'reset' } });
+      await window.officeOpenFahmyModal();
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر تصفير التنفيذ');
+    }
+  };
+
+  window.officeFahmyRetryAi = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيعيد البحث الذكي دلوقتي... ممكن ياخد ثواني</div>`;
+    ovl.classList.add('on');
+    try {
+      await officeApi('/fahmy/retry-ai', { method: 'POST', body: {} });
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر إعادة المحاولة');
+    }
+    await window.officeOpenFahmyModal();
   };
 
   window.officeMarkFahmyRead = async function () {

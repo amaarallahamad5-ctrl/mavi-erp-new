@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS fahmy_ideas (
   plan_kind TEXT NOT NULL DEFAULT '',
   analysis_ar TEXT NOT NULL DEFAULT '',
   measure_ar TEXT NOT NULL DEFAULT '',
+  exec_state TEXT NOT NULL DEFAULT '',
+  exec_steps_json TEXT NOT NULL DEFAULT '[]',
+  exec_started_at REAL,
+  exec_completed_at REAL,
   is_new INTEGER NOT NULL DEFAULT 1,
   created_at REAL NOT NULL,
   read_at REAL
@@ -53,6 +57,18 @@ function ensureFahmySchema() {
   }
   if (!cols.includes('measure_ar')) {
     db.exec("ALTER TABLE fahmy_ideas ADD COLUMN measure_ar TEXT NOT NULL DEFAULT ''");
+  }
+  if (!cols.includes('exec_state')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN exec_state TEXT NOT NULL DEFAULT ''");
+  }
+  if (!cols.includes('exec_steps_json')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN exec_steps_json TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!cols.includes('exec_started_at')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN exec_started_at REAL");
+  }
+  if (!cols.includes('exec_completed_at')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN exec_completed_at REAL");
   }
 }
 ensureFahmySchema();
@@ -442,6 +458,9 @@ function rowToIdea(row) {
   let facts = [], steps = [];
   try { facts = JSON.parse(row.facts_json || '[]'); } catch (_) {}
   try { steps = JSON.parse(row.steps_json || '[]'); } catch (_) {}
+  let execMarks = [];
+  try { execMarks = JSON.parse(row.exec_steps_json || '[]'); } catch (_) {}
+  if (!Array.isArray(execMarks)) execMarks = [];
   return {
     id: row.id,
     day: row.day,
@@ -450,6 +469,9 @@ function rowToIdea(row) {
     body_ar: row.body_ar,
     facts,
     steps,
+    exec_state: row.exec_state || '',
+    exec_marks: execMarks,
+    exec_done: execMarks.filter(Boolean).length,
     source: row.source,
     ai_model: row.ai_model || '',
     plan_kind: row.plan_kind || '',
@@ -475,6 +497,41 @@ function rowToIdea(row) {
 const UPGRADE_THROTTLE_MS = 10 * 60 * 1000;
 let FAHMY_AI_LAST_FAIL = 0;
 let fahmyAiInflight = null;
+let LAST_AI_ERROR = '';
+
+/* Honest AI-attempt bookkeeping: every attempt records WHAT happened so the
+   owner can SEE the real reason instead of guessing («هي في مشكله فيه؟»). */
+function recordAiStatus(ok, error, model) {
+  try {
+    run("INSERT INTO settings(key,value) VALUES('office_fahmy_ai_status',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      JSON.stringify({ at: Date.now(), ok: !!ok, error: String(error || '').slice(0, 120), model: String(model || '').slice(0, 120) }));
+  } catch (_) { /* best-effort */ }
+}
+
+const AI_ERROR_AR = [
+  [/timeout|abort/i, 'المحرك اتأخر جدًا عن الوقت المسموح'],
+  [/429|rate|cap|quota/i, 'حد الاستخدام المجاني خلص مؤقتًا — بيرجع لوحده'],
+  [/auth/i, 'مفتاح البحث مرفوض من الخدمة (لو مفعّل)'],
+  [/invalid|parse|truncated|response/i, 'رد غير مفهوم أو ناقص من المحرك'],
+  [/fetch|network|ECONN|ENOTFOUND|blocked|dns|TLS|cert/i, 'تعذر الوصول لخدمة البحث من السيرفر'],
+  [/free_agent_disabled/i, 'الوكيل المجاني متقفل بالسويتش'],
+  [/engine_not_ready/i, 'محرك المفتاح مش جاهز'],
+];
+
+function aiStatusSummary() {
+  let st = null;
+  try {
+    const row = get("SELECT value FROM settings WHERE key='office_fahmy_ai_status'");
+    st = JSON.parse((row && row.value) || 'null');
+  } catch (_) { st = null; }
+  if (!st || typeof st !== 'object') return null;
+  let error_ar = '';
+  if (!st.ok && st.error) {
+    const hit = AI_ERROR_AR.find(([re]) => re.test(st.error));
+    error_ar = hit ? hit[1] : 'سبب تقني: ' + String(st.error).slice(0, 80);
+  }
+  return { ok: !!st.ok, at: st.at || 0, error: st.error || '', error_ar, model: st.model || '' };
+}
 
 /* PRIVACY CONTRACT (locked by tests): NOTHING that leaves the ERP carries
    order/custom-request codes, customer names, phones, measurements, or money.
@@ -547,13 +604,14 @@ function briefFacts(b) {
    real-data builder. Every hop is one-shot, no retries, never faked. */
 async function tryAiIdea(brief, options = {}) {
   const sanitized = sanitizeBriefForAi(brief);
+  LAST_AI_ERROR = '';
   const keyEngineHop = async () => {
     try {
       const or = require('./openrouter-client');
       const cfg = or.createConfig();
       let ready = false;
       try { cfg.validate(); ready = true; } catch (_) { ready = false; }
-      if (!ready) return null;
+      if (!ready) { LAST_AI_ERROR = 'engine_not_ready'; return null; }
       const transport = options.transport || or.createLiveTransport({ timeoutMs: 18000 });
       const out = await or.generateFahmyIdea(cfg, { brief: sanitized, transport, steer: options.steer });
       if (out && out.title && out.body) {
@@ -570,13 +628,16 @@ async function tryAiIdea(brief, options = {}) {
         };
       }
       return null;
-    } catch (_) { return null; }
+    } catch (err) {
+      LAST_AI_ERROR = err && (err.code || err.message) ? String(err.code || err.message).slice(0, 120) : 'key_engine_unknown';
+      return null;
+    }
   };
   const freeAgentHop = async () => {
     try {
       const fa = require('./free-agent-client');
-      if (!fa.freeAgentEnabled()) return null;
-      const out = await fa.generateFahmyIdeaFree(sanitized, { transport: options.freeTransport, timeoutMs: 22000, steer: options.steer });
+      if (!fa.freeAgentEnabled()) { LAST_AI_ERROR = 'free_agent_disabled'; return null; }
+      const out = await fa.generateFahmyIdeaFree(sanitized, { transport: options.freeTransport, timeoutMs: 35000, steer: options.steer });
       if (out && out.title && out.body) {
         return {
           topic: 'ai_research',
@@ -591,7 +652,10 @@ async function tryAiIdea(brief, options = {}) {
         };
       }
       return null;
-    } catch (_) { return null; }
+    } catch (err) {
+      LAST_AI_ERROR = err && (err.code || err.message) ? String(err.code || err.message).slice(0, 120) : 'free_agent_unknown';
+      return null;
+    }
   };
   // Owner decision (27.11): the keyless free agent stays the PRIMARY daily
   // researcher («اللي موجود دلوقتي وشغال»), and the saved-key provider is its
@@ -646,11 +710,14 @@ async function ensureTodayIdea(options = {}) {
               JSON.stringify(ai.facts || []), JSON.stringify(ai.steps || []),
               Date.now(), ai.model || '', steer.kind || '', ai.analysis_ar || '', ai.measure_ar || ''
             );
+            recordAiStatus(true, '', ai.model || '');
           } else {
             FAHMY_AI_LAST_FAIL = Date.now();
+            recordAiStatus(false, LAST_AI_ERROR || 'no_result', '');
           }
         } catch (_) {
           FAHMY_AI_LAST_FAIL = Date.now();
+          recordAiStatus(false, LAST_AI_ERROR || 'unknown', '');
         } finally {
           fahmyAiInflight = null;
         }
@@ -660,6 +727,51 @@ async function ensureTodayIdea(options = {}) {
   }
   const row = get('SELECT * FROM fahmy_ideas WHERE day = ?', day) || localIdeaForDay(day);
   return rowToIdea(row);
+}
+
+/* Owner-driven execution: she ticks the steps off one by one. First tick
+   starts, all ticks done → completed, un-ticking everything resets. Never
+   sends anything anywhere — this is her own execution notebook. */
+function toggleExecStep(day, step) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(day)) ? String(day) : todayKey();
+  const row = get('SELECT * FROM fahmy_ideas WHERE day = ?', d);
+  if (!row) {
+    const e = new Error('idea_not_found'); e.code = 'fahmy_idea_not_found'; throw e;
+  }
+  let steps = [];
+  try { steps = JSON.parse(row.steps_json || '[]'); } catch (_) {}
+  if (!Array.isArray(steps) || steps.length === 0) {
+    const e = new Error('no_steps'); e.code = 'fahmy_no_steps'; throw e;
+  }
+  const idx = Number(step);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= steps.length) {
+    const e = new Error('bad_step'); e.code = 'fahmy_step_out_of_range'; throw e;
+  }
+  let marks = [];
+  try { marks = JSON.parse(row.exec_steps_json || '[]'); } catch (_) {}
+  if (!Array.isArray(marks) || marks.length !== steps.length) marks = steps.map(() => 0);
+  marks[idx] = marks[idx] ? 0 : 1;
+  const done = marks.filter(Boolean).length;
+  let state = 'started';
+  let startedAt = row.exec_started_at || Date.now();
+  let completedAt = row.exec_completed_at || null;
+  if (done === 0) { state = ''; startedAt = null; completedAt = null; }
+  else if (done === steps.length) { state = 'done'; completedAt = Date.now(); }
+  else { completedAt = null; }
+  run('UPDATE fahmy_ideas SET exec_state=?, exec_steps_json=?, exec_started_at=?, exec_completed_at=? WHERE day=?',
+    state, JSON.stringify(marks), startedAt, completedAt, d);
+  return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
+}
+
+function resetExec(day) {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(day)) ? String(day) : todayKey();
+  const row = get('SELECT * FROM fahmy_ideas WHERE day = ?', d);
+  if (!row) {
+    const e = new Error('idea_not_found'); e.code = 'fahmy_idea_not_found'; throw e;
+  }
+  run('UPDATE fahmy_ideas SET exec_state=?, exec_steps_json=?, exec_started_at=?, exec_completed_at=? WHERE day=?',
+    '', '[]', null, null, d);
+  return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
 function listRecent(limit = 8) {
@@ -673,7 +785,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },

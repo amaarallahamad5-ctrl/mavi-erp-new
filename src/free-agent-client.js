@@ -45,6 +45,24 @@ function createFreeAgentTransport({ timeoutMs = 22000 } = {}) {
   };
 }
 
+/* Lenient rescue: small free models sometimes return truncated or bordered
+   JSON after the manager-mode expansion. If the TITLE and BODY fields are
+   intact as quoted strings, recover them (analysis/measure stay optional) —
+   an honest idea beats a lost day. */
+function recoverTruncatedIdea(text) {
+  const src = String(text || '');
+  const field = (name) => {
+    const m = src.match(new RegExp('"' + name + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"', 'm'));
+    if (!m) return '';
+    try { return JSON.parse('"' + m[1] + '"'); } catch (_) { return ''; }
+  };
+  const title = field('title');
+  const body = field('body');
+  if (title.length < 8 || title.length > 160) return null;
+  if (body.length < 150 || body.length > 2200) return null;
+  return { title, body, steps: [], analysis_ar: '', measure_ar: '' };
+}
+
 function extractJsonObject(text) {
   const s = String(text || '').replace(/```(?:json)?/gi, '');
   const start = s.indexOf('{');
@@ -98,7 +116,7 @@ function buildFahmyFreeBody(brief, steer = null) {
       },
     ],
     stream: false,
-    max_tokens: 2400,
+    max_tokens: 3000,
     temperature: 0.35,
   };
 }
@@ -108,7 +126,12 @@ function parseFahmyFreeResponse(status, rawBuffer) {
   const buf = Buffer.isBuffer(rawBuffer) ? rawBuffer : Buffer.from(String(rawBuffer || ''), 'utf8');
   if (buf.length === 0 || buf.length > MAX_BYTES) throw new Error('invalid_free_agent_response');
   let doc;
-  try { doc = JSON.parse(buf.toString('utf8')); } catch { throw new Error('invalid_free_agent_response'); }
+  try { doc = JSON.parse(buf.toString('utf8')); } catch {
+    // the envelope itself may be truncated — the idea fields may still be intact
+    const rescuedDoc = recoverTruncatedIdea(buf.toString('utf8'));
+    if (rescuedDoc) return { ...rescuedDoc, model_reported: 'pollinations:openai' };
+    throw new Error('invalid_free_agent_response');
+  }
   const choice = doc && Array.isArray(doc.choices) && doc.choices[0];
   const content = choice && choice.message && typeof choice.message.content === 'string'
     ? choice.message.content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
@@ -119,8 +142,12 @@ function parseFahmyFreeResponse(status, rawBuffer) {
     idea = JSON.parse(content);
   } catch (_) {
     const extracted = extractJsonObject(content);
-    if (!extracted) throw new Error('invalid_free_agent_response');
-    try { idea = JSON.parse(extracted); } catch (_) { throw new Error('invalid_free_agent_response'); }
+    idea = null;
+    if (extracted) {
+      try { idea = JSON.parse(extracted); } catch (_) { idea = null; }
+    }
+    if (!idea) idea = recoverTruncatedIdea(content);
+    if (!idea) throw new Error('invalid_free_agent_response');
   }
   if (!idea || typeof idea !== 'object' || Array.isArray(idea)) throw new Error('invalid_free_agent_response');
   const title = typeof idea.title === 'string' ? idea.title.trim() : '';

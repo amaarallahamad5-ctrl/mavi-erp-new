@@ -21,6 +21,9 @@ test('Fahmy connect: key activation inside the modal, engine status, honest chec
   const uiSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.js'), 'utf8');
   assert.ok(uiSrc.includes('officeSaveFahmyKey') && uiSrc.includes('of-fahmy-key-input'), 'the one-field key activation must exist inside the فهمي modal');
   assert.ok(uiSrc.includes('officeFahmyCheckConnection'), 'the connection check must be reachable from the modal');
+  assert.ok(uiSrc.includes('officeFahmyToggleStep') && uiSrc.includes('officeFahmyResetExec'), 'the owner ticks execution steps herself');
+  assert.ok(uiSrc.includes('officeFahmyRetryAi'), 'the owner can retry the smart research herself');
+  assert.ok(uiSrc.includes('اتنفذت بالكامل'), 'a completed idea celebrates honestly');
   // since the owner re-commissioned the gated provider, its NAME may appear ONLY
   // inside the optional key-activation hint (she needs to know where to get a key)
   const nameCount = (uiSrc.match(/openrouter/gi) || []).length;
@@ -156,6 +159,40 @@ test('Fahmy connect: key activation inside the modal, engine status, honest chec
     assert.strictEqual(au.free_agent, true, 'the free agent keeps covering the day');
     const resave = await api('POST', '/fahmy/key', ownerT, { key: 'sk-or-v1-abcdef1234567890' });
     assert.strictEqual(resave.status, 200, 'after removal a fresh key can be saved again');
+
+    // honest AI-attempt status rides on /fahmy/today
+    const today2 = await api('GET', '/fahmy/today', ownerT);
+    assert.strictEqual(today2.status, 200);
+    const t2b = await today2.json();
+    assert.ok('ai_status' in t2b, 'today exposes the honest AI-attempt status');
+
+    // execution notebook over HTTP: staff refused, owner ticks → started → done → reset
+    const day = t2b.idea.day;
+    const steps = Array.isArray(t2b.idea.steps) ? t2b.idea.steps : [];
+    assert.ok(steps.length >= 1, 'the idea carries executable steps');
+    const staffExec = await api('POST', '/fahmy/exec', staffT, { day, step: 0 });
+    assert.strictEqual(staffExec.status, 403, 'staff must never tick execution');
+    const s1 = await api('POST', '/fahmy/exec', ownerT, { day, step: 0 });
+    assert.strictEqual(s1.status, 200, s1.status !== 200 ? await s1.clone().text() : 'tick works');
+    const i1 = (await s1.json()).idea;
+    assert.strictEqual(i1.exec_state, 'started', 'first tick starts the execution');
+    assert.strictEqual(i1.exec_done, 1);
+    for (let i = 1; i < steps.length; i++) await api('POST', '/fahmy/exec', ownerT, { day, step: i });
+    const afterExec = (await (await api('GET', '/fahmy/today', ownerT)).json()).idea;
+    assert.strictEqual(afterExec.exec_state, 'done', 'all steps ticked → done');
+    assert.strictEqual(afterExec.exec_done, steps.length);
+    const badAct = await api('POST', '/fahmy/exec', ownerT, { day, action: 'explode' });
+    assert.strictEqual(badAct.status, 400, 'unknown action refuses');
+    const rst = await api('POST', '/fahmy/exec', ownerT, { day, action: 'reset' });
+    assert.strictEqual(rst.status, 200);
+    assert.strictEqual((await rst.json()).idea.exec_state, '', 'reset clears the notebook');
+
+    // owner retries the smart research NOW (honest: idea + attempt status)
+    const retry = await api('POST', '/fahmy/retry-ai', ownerT, {});
+    assert.strictEqual(retry.status, 200, retry.status !== 200 ? await retry.clone().text() : 'retry works');
+    const rb = await retry.json();
+    assert.ok(rb.ok === true && rb.idea, 'retry answers with the idea');
+    assert.ok('ai_status' in rb, 'retry exposes the attempt status');
   } finally {
     child.kill('SIGKILL');
   }

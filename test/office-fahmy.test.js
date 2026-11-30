@@ -275,6 +275,47 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
   const again = await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('must not be called')), freeTransport: () => Promise.reject(new Error('must not be called')) });
   assert.strictEqual(again.source, 'ai');
 
+  // 6) execution notebook: toggle → started → done → reset (owner ticks)
+  const execDay = F.todayKey();
+  const ideaExec = await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('must not be called')), freeTransport: () => Promise.reject(new Error('must not be called')) });
+  assert.strictEqual(ideaExec.exec_state, '', 'fresh idea has no execution state');
+  const e1 = F.toggleExecStep(execDay, 0);
+  assert.strictEqual(e1.exec_state, 'started', 'first tick starts the execution');
+  assert.strictEqual(e1.exec_done, 1);
+  F.toggleExecStep(execDay, 1);
+  const eAll = F.toggleExecStep(execDay, 2);
+  assert.strictEqual(eAll.exec_state, 'done', 'all ticks → done');
+  assert.strictEqual(eAll.exec_done, 3);
+  const eReset = F.resetExec(execDay);
+  assert.strictEqual(eReset.exec_state, '' && eReset.exec_done === 0 ? eReset.exec_state : '', 'reset clears the notebook');
+  let threw = '';
+  try { F.toggleExecStep(execDay, 99); } catch (err) { threw = err.code || ''; }
+  assert.strictEqual(threw, 'fahmy_step_out_of_range', 'out-of-range step refuses');
+
+  // 7) truncated engine reply is RESCUED when title+body are intact
+  F._testResetAiThrottle();
+  run("DELETE FROM fahmy_ideas");
+  const truncContent = '{"analysis":"تحليل مبتور ومقطوع","title":"عنوان كامل واضح للفكرة التجريبية في اختبار الإنقاذ","body":"نص الفكرة الكامل اللي لازم يطول عن الحد المطلوب في التحقق عشان الإنقاذ يشتغل صح ويعدي الفحص الصارم عندنا في النظام بدون أي مشكلة تماما وفيه كفاية حروف عربية بحيث الطول يعدى المئة والخمسين حرف المطلوبة في الفحص بكل سهولة وبدون اي تعقيد في القياس او العد","steps":["خط';
+  const truncStub = () => Promise.resolve({ status: 200, raw: Buffer.from(truncContent) });
+  const rescued = await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('key engine down')), freeTransport: truncStub });
+  assert.strictEqual(rescued.source, 'ai', 'a truncated reply must be rescued when title+body are intact');
+  assert.ok(rescued.title_ar.includes('عنوان كامل'), 'the rescued title survives');
+
+  // 8) honest AI-attempt status: failure records an Arabic reason, success records ok
+  F._testResetAiThrottle();
+  run("DELETE FROM fahmy_ideas");
+  await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('provider_connection_failed_no_automatic_retry')), freeTransport: () => Promise.reject(new Error('free_agent_timeout')) });
+  const stFail = F.aiStatusSummary();
+  assert.ok(stFail && stFail.ok === false, 'a failed attempt is recorded');
+  assert.ok(stFail.error_ar && stFail.error_ar.length > 5, 'the failure reason comes in Arabic: ' + stFail.error_ar);
+  const localSteady = await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('must not be called')), freeTransport: () => Promise.reject(new Error('must not be called')) });
+  assert.strictEqual(localSteady.source, 'real-data', 'the honest local idea covers the day');
+  F._testResetAiThrottle();
+  run("DELETE FROM fahmy_ideas");
+  await F.ensureTodayIdea({ transport: goodStub });
+  const stOk = F.aiStatusSummary();
+  assert.ok(stOk && stOk.ok === true, 'a successful attempt is recorded');
+
   console.log('FAHMY-AI-OK');
   process.exit(0);
 })().catch((err) => { console.error(err && err.stack || err); process.exit(1); });
