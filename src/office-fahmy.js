@@ -774,6 +774,99 @@ function resetExec(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
+/* ---------- FIN SKILL: مهارة الأرقام المالية (computed 100% locally) ----------
+   Adapted from the open "FinSkills" methodology (screening → deep analysis →
+   portfolio health → documentation) to the dress business. Money and costs
+   NEVER leave the system: this skill is a local deterministic engine — no
+   provider call at all. */
+
+function collectFinanceBrief() {
+  const today = cairoDate(new Date().toISOString());
+  const rows = all(
+    `SELECT o.id, o.code, o.status, o.channel, o.created_at, o.delivery_fee,
+       COALESCE((SELECT SUM(oi.unit_price * oi.qty) FROM order_items oi WHERE oi.order_id = o.id), 0) AS goods,
+       COALESCE((SELECT SUM(oi.unit_cost * oi.qty) FROM order_items oi WHERE oi.order_id = o.id), 0) AS cost,
+       COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id), 0) AS paid
+     FROM orders o`
+  );
+  const active = rows.filter(r => r.status !== 'cancelled');
+  const invoicedTotal = active.reduce((a, r) => a + (r.goods || 0) + (r.delivery_fee || 0), 0);
+  const paidTotal = active.reduce((a, r) => a + (r.paid || 0), 0);
+  const cogsTotal = active.reduce((a, r) => a + (r.cost || 0), 0);
+  const gross = invoicedTotal - cogsTotal;
+  const marginPct = invoicedTotal > 0 ? Math.round((gross / invoicedTotal) * 100) : 0;
+
+  const outstandingRows = active.map(r => {
+    const total = (r.goods || 0) + (r.delivery_fee || 0);
+    const due = Math.max(0, total - (r.paid || 0));
+    const days = r.created_at ? Math.max(0, Math.round((new Date(today) - new Date(String(r.created_at).slice(0, 10))) / 864e5)) : 0;
+    return { code: r.code, status: STATUS_AR[r.status] || r.status, total, due, days };
+  }).filter(r => r.due > 0).sort((a, b) => b.days - a.days);
+  const outstandingTotal = outstandingRows.reduce((a, r) => a + r.due, 0);
+
+  const channelMap = new Map();
+  for (const r of active) {
+    const key = CHANNEL_AR[r.channel] || r.channel || '—';
+    channelMap.set(key, (channelMap.get(key) || 0) + (r.goods || 0) + (r.delivery_fee || 0));
+  }
+  const channels = [...channelMap.entries()].map(([channel, revenue]) => ({ channel, revenue })).sort((a, b) => b.revenue - a.revenue);
+
+  const topStyles = all(
+    `SELECT s.name, SUM(oi.unit_price * oi.qty - oi.unit_cost * oi.qty) AS profit, SUM(oi.qty) AS sold
+     FROM order_items oi JOIN styles s ON s.id = oi.style_id
+     JOIN orders o ON o.id = oi.order_id WHERE o.status != 'cancelled'
+     GROUP BY oi.style_id ORDER BY profit DESC LIMIT 3`
+  ).map(x => ({ name: x.name, profit: Math.round(x.profit || 0), sold: x.sold || 0 }));
+
+  const weakMargins = active.filter(r => {
+    const total = (r.goods || 0) + (r.delivery_fee || 0);
+    return total > 0 && ((total - (r.cost || 0)) / total) * 100 < 25;
+  }).length;
+
+  return {
+    today,
+    orders_count: active.length,
+    invoiced_total: Math.round(invoicedTotal),
+    paid_total: Math.round(paidTotal),
+    cogs_total: Math.round(cogsTotal),
+    gross_profit: Math.round(gross),
+    margin_pct: marginPct,
+    outstanding_total: Math.round(outstandingTotal),
+    outstanding_count: outstandingRows.length,
+    outstanding_oldest_days: outstandingRows[0] ? outstandingRows[0].days : 0,
+    outstanding_top: outstandingRows.slice(0, 3),
+    channels,
+    top_styles: topStyles,
+    weak_margin_orders: weakMargins,
+  };
+}
+
+function financeBrief() {
+  const b = collectFinanceBrief();
+  const eg = (n) => `${Number(n || 0).toLocaleString('ar-EG')} جنيه`;
+  const alerts = [];
+  const recs = [];
+  if (b.outstanding_total > 0) {
+    alerts.push({ level: 'warn', text_ar: `في تحصيلات متأخرة: ${eg(b.outstanding_total)} على ${b.outstanding_count} طلب — أقدمها مستني من ${b.outstanding_oldest_days} يوم.` });
+    recs.push(`ابدأي النهاردة بالتحصيل بالترتيب: ${b.outstanding_top.map(o => `${o.code} (${eg(o.due)})`).join('، ')} — إجمالي المتاح تحصيله ${eg(b.outstanding_total)}.`);
+  } else {
+    alerts.push({ level: 'info', text_ar: 'مفيش أي فلوس متأخرة على العميلات — التحصيل سليم ١٠٠٪.' });
+  }
+  if (b.margin_pct < 30 && b.invoiced_total > 0) {
+    alerts.push({ level: 'warn', text_ar: `الهامش الإجمالي واطي (${b.margin_pct}٪) — راجعي التسعير أو تكلفة الأقمشة.` });
+    recs.push(`الهامش ${b.margin_pct}٪ أقل من المعتاد: راجعي تسعير الموديلات اللي بكرها عالي التكلفة قبل ما تستمري بنفس الأسعار.`);
+  } else if (b.invoiced_total > 0) {
+    alerts.push({ level: 'info', text_ar: `الهامش الإجمالي صحي (${b.margin_pct}٪) — التسعير ماشي في الاتجاه الصح.` });
+  }
+  if (b.weak_margin_orders > 0) {
+    recs.push(`عندك ${b.weak_margin_orders} طلب هامشه أقل من ٢٥٪ — ودي إشارة لتعديل أسعار القص القادم.`);
+  }
+  if (b.channels[0]) recs.push(`أعلى قناة إيرادًا: ${b.channels[0].channel} بـ ${eg(b.channels[0].revenue)} — ركّزي محتوى الأسبوع عليها.`);
+  if (b.top_styles[0]) recs.push(`أعلى موديل ربحية: ${b.top_styles[0].name} — اعتبريه نجم الموسم في البوستات والعروض.`);
+  const summary_ar = `المحصّل فعليًا ${eg(b.paid_total)} من ${b.orders_count} طلب — المستحق كله ${eg(b.invoiced_total)} — ربح إجمالي ${eg(b.gross_profit)} (هامش ${b.margin_pct}٪) — متأخر التحصيل ${eg(b.outstanding_total)}.`;
+  return { ...b, alerts, recommendations: recs, summary_ar, computed_at: Date.now() };
+}
+
 function listRecent(limit = 8) {
   const rows = all('SELECT * FROM fahmy_ideas ORDER BY day DESC LIMIT ?', Math.max(1, Math.min(30, Number(limit) || 8)));
   return rows.map(rowToIdea);
@@ -785,7 +878,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },

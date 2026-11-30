@@ -3063,6 +3063,7 @@
           </details>` : ''}
         <div class="of-actions" style="margin-top:14px">
           <button type="button" class="btn sm" id="of-fahmy-check-btn" onclick="officeFahmyCheckConnection()">🔎 فحص اتصال البحث الذكي</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية — حلل أرقامي</button>
           <button type="button" class="btn primary sm" id="of-fahmy-read-btn" onclick="officeMarkFahmyRead()">تمام، شفت الفكرة (${esc(idea.day)})</button>
           <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
         </div>`;
@@ -3074,6 +3075,76 @@
         <div class="of-error-box" style="margin-top:12px"><strong>تعذر تحميل فكرة النهاردة</strong>${esc((err && err.message) || '')}</div>
         <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
     }
+  };
+
+  window.officeFahmyFinanceModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيحلل أرقامك المالية... ثواني ويكون جاهز</div>`;
+    ovl.classList.add('on');
+    let b;
+    try {
+      const r = await officeApi('/fahmy/finance');
+      b = r.brief;
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">💰 مهارة فهمي المالية</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التحليل</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const eg = (n) => `${Number(n || 0).toLocaleString('ar-EG')} جنيه`;
+    const alertPill = (a) => a.level === 'warn'
+      ? '<span class="of-pill urgent">محتاج انتباه</span>'
+      : '<span class="of-pill ok">سليم</span>';
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">💰 مهارة فهمي المالية — تحليل أرقامك الحقيقية</h3>
+      <div class="sub" style="margin-top:4px">نفس منهجية مهارات التحليل المالي العالمية (فحص ← تحليل عميق ← صحة المحفظة) — متطبقة على بيت الفساتين بتاعك.</div>
+      <div style="margin-top:10px;font-size:12px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:8px 12px">🔒 تحليل محلي ١٠٠٪ من أرقام النظام — الفلوس والتكاليف مش بتخرج من نظامك أبدًا لمزود خارجي.</div>
+      <div style="margin-top:12px;background:#f8fafc;border:1px solid #dbe4ef;border-radius:14px;padding:14px 16px">
+        <div style="font-size:14px;font-weight:800;color:#172b4b">${esc(b.summary_ar)}</div>
+        <div class="of-facts-grid" style="margin-top:10px">
+          <div class="of-fact-item"><span>المحصّل فعليًا</span><strong>${esc(eg(b.paid_total))}</strong></div>
+          <div class="of-fact-item"><span>إجمالي المستحق</span><strong>${esc(eg(b.invoiced_total))}</strong></div>
+          <div class="of-fact-item"><span>تكلفة الشغل</span><strong>${esc(eg(b.cogs_total))}</strong></div>
+          <div class="of-fact-item"><span>الربح الإجمالي</span><strong>${esc(eg(b.gross_profit))} (${esc(String(b.margin_pct))}٪)</strong></div>
+          <div class="of-fact-item"><span>متأخر التحصيل</span><strong>${esc(eg(b.outstanding_total))} على ${esc(String(b.outstanding_count))} طلب</strong></div>
+          ${b.channels[0] ? `<div class="of-fact-item"><span>أعلى قناة إيرادًا</span><strong>${esc(b.channels[0].channel)}</strong></div>` : ''}
+          ${b.top_styles[0] ? `<div class="of-fact-item"><span>أعلى موديل ربحية</span><strong>${esc(b.top_styles[0].name)}</strong></div>` : ''}
+        </div>
+      </div>
+      <div style="display:grid;gap:8px;margin-top:12px">
+        ${(b.alerts || []).map(a => `
+          <div style="border:1px solid #e2e8f0;border-inline-start:4px solid ${a.level === 'warn' ? '#b4444f' : '#1a7f37'};border-radius:12px;padding:10px 12px;background:#fbfcfe;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:13px;color:#243b53">${esc(a.text_ar)}</span>${alertPill(a)}
+          </div>`).join('')}
+      </div>
+      ${(b.recommendations || []).length ? `
+        <div style="margin-top:12px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+          <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 توصيات المدير المالي — خطوة بخطوة</div>
+          <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#31517d">
+            ${b.recommendations.map(x => `<li>${esc(x)}</li>`).join('')}
+          </ol>
+        </div>` : ''}
+      ${(b.outstanding_top || []).length ? `
+        <details style="margin-top:12px">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">الطلبات اللي مستنية فلوسها ‹</summary>
+          <div style="display:grid;gap:8px;margin-top:10px">
+            ${b.outstanding_top.map(o => `
+              <div style="border:1px solid #e2e8f0;border-radius:11px;padding:9px 12px;background:#fbfcfe;font-size:12.5px;color:#243b53;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+                <span><b>${esc(o.code)}</b> — ${esc(o.status)} — مستني ${esc(eg(o.due))}</span>
+                <span class="of-pill test">منذ ${esc(String(o.days))} يوم</span>
+              </div>`).join('')}
+          </div>
+        </details>` : ''}
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyFinanceModal()">↻ حلّل تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
   };
 
   window.officeFahmyToggleStep = async function (day, step) {

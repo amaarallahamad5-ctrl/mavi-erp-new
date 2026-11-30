@@ -301,6 +301,19 @@ router.post('/fahmy/exec', A.requireOwner, (req, res) => {
   }
 });
 
+/* FIN SKILL: مهارة الأرقام المالية — 100% local computation, money NEVER
+   leaves the system (no provider call exists on this path). Owner-only. */
+router.get('/fahmy/finance', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const brief = OfficeFahmy.financeBrief();
+    auditOfficeAi(actor, 'fahmy_finance_view');
+    res.json({ ok: true, brief });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
 /* Owner retries the smart research NOW (a failed attempt otherwise waits for
    the 10-minute throttle). Honest result: the idea + the attempt status. */
 router.post('/fahmy/retry-ai', A.requireOwner, async (req, res) => {
