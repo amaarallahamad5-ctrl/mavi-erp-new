@@ -144,7 +144,7 @@ router.get('/fahmy/today', A.requireOwner, async (req, res) => {
     let aiReady = false;
     try { const or = require('./openrouter-client'); const cfg = or.createConfig(); cfg.validate(); aiReady = true; } catch (_) { aiReady = false; }
     const freeAgent = (() => { try { return require('./free-agent-client').freeAgentEnabled(); } catch (_) { return false; } })();
-    res.json({ ok: true, idea, previous, unread: idea.is_new ? 1 : 0, ai_ready: aiReady, free_agent: freeAgent });
+    res.json({ ok: true, idea, previous, unread: idea.is_new ? 1 : 0, ai_ready: aiReady, free_agent: freeAgent, ai_status: OfficeFahmy.aiStatusSummary() });
   } catch (err) {
     sendOfficeError(res, err);
   }
@@ -271,6 +271,46 @@ router.post('/fahmy/read', A.requireOwner, (req, res) => {
     assertExactBody(req.body || {}, []);
     const idea = OfficeFahmy.markRead();
     res.json({ ok: true, idea });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* Owner execution: she ticks the idea's steps off one by one. Owner-only,
+   never sends anything — her personal execution notebook. */
+router.post('/fahmy/exec', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const body = req.body || {};
+    let idea;
+    if (body.action !== undefined) {
+      assertExactBody(body, ['day', 'action']);
+      if (body.action !== 'reset') {
+        throw new PolicyError('fahmy_exec_bad_action', 'العملية دي مش معروفة — الاستخدام الصح: reset أو تأشير خطوة');
+      }
+      idea = OfficeFahmy.resetExec(body.day);
+      auditOfficeAi(actor, 'fahmy_exec_reset');
+    } else {
+      assertExactBody(body, ['day', 'step']);
+      idea = OfficeFahmy.toggleExecStep(body.day, body.step);
+      auditOfficeAi(actor, 'fahmy_exec_step');
+    }
+    res.json({ ok: true, idea });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* Owner retries the smart research NOW (a failed attempt otherwise waits for
+   the 10-minute throttle). Honest result: the idea + the attempt status. */
+router.post('/fahmy/retry-ai', A.requireOwner, async (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    OfficeFahmy.resetAiThrottle();
+    const idea = await OfficeFahmy.ensureTodayIdea();
+    auditOfficeAi(actor, 'fahmy_ai_retry');
+    res.json({ ok: true, idea, ai_status: OfficeFahmy.aiStatusSummary() });
   } catch (err) {
     sendOfficeError(res, err);
   }

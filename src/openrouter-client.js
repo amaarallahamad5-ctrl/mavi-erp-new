@@ -591,7 +591,7 @@ function buildFahmyBody(brief, model, steer = null) {
       },
     ],
     stream: false,
-    max_tokens: 2400,
+    max_tokens: 3000,
     temperature: 0.35,
     response_format: { type: 'json_object' },
     provider: {
@@ -602,6 +602,21 @@ function buildFahmyBody(brief, model, steer = null) {
     },
   };
   return body;
+}
+
+/* Lenient rescue for truncated engine replies (see free-agent-client). */
+function recoverTruncatedIdea(text) {
+  const src = String(text || '');
+  const field = (name) => {
+    const m = src.match(new RegExp('"' + name + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"', 'm'));
+    if (!m) return '';
+    try { return JSON.parse('"' + m[1] + '"'); } catch (_) { return ''; }
+  };
+  const title = field('title');
+  const body = field('body');
+  if (title.length < 8 || title.length > 160) return null;
+  if (body.length < 150 || body.length > 2200) return null;
+  return { title, body, steps: [], analysis_ar: '', measure_ar: '' };
 }
 
 function parseFahmyResponse(status, rawBuffer, secret, fallbackModel) {
@@ -623,7 +638,11 @@ function parseFahmyResponse(status, rawBuffer, secret, fallbackModel) {
   if (buf.length === 0 || buf.length > MAX_BYTES) throw new ProviderError('invalid_provider_response');
   if (secret && buf.includes(Buffer.from(secret, 'utf8'))) throw new ProviderError('provider_response_redacted');
   let doc;
-  try { doc = JSON.parse(buf.toString('utf8')); } catch { throw new ProviderError('invalid_provider_response'); }
+  try { doc = JSON.parse(buf.toString('utf8')); } catch {
+    const rescuedDoc = recoverTruncatedIdea(buf.toString('utf8'));
+    if (rescuedDoc) return { ...rescuedDoc, model_reported: fallbackModel || null };
+    throw new ProviderError('invalid_provider_response');
+  }
   const choice = doc && Array.isArray(doc.choices) && doc.choices[0];
   const msg = choice && choice.message;
   if (!msg || msg.tool_calls || msg.function_call || choice.finish_reason === 'content_filter') {
@@ -644,8 +663,12 @@ function parseFahmyResponse(status, rawBuffer, secret, fallbackModel) {
     idea = JSON.parse(bareContent);
   } catch (_) {
     const extracted = extractJsonObject(bareContent);
-    if (!extracted) throw new ProviderError('invalid_or_incomplete_draft_response');
-    try { idea = JSON.parse(extracted); } catch (_) { throw new ProviderError('invalid_or_incomplete_draft_response'); }
+    idea = null;
+    if (extracted) {
+      try { idea = JSON.parse(extracted); } catch (_) { idea = null; }
+    }
+    if (!idea) idea = recoverTruncatedIdea(bareContent);
+    if (!idea) throw new ProviderError('invalid_or_incomplete_draft_response');
   }
   if (!idea || typeof idea !== 'object' || Array.isArray(idea)) throw new ProviderError('invalid_or_incomplete_draft_response');
   const title = typeof idea.title === 'string' ? idea.title.trim() : '';
@@ -659,7 +682,7 @@ function parseFahmyResponse(status, rawBuffer, secret, fallbackModel) {
       .filter(x => typeof x === 'string' && x.trim().length >= 3 && x.trim().length <= 220)
       .map(x => x.trim());
   }
-  const model = (typeof doc.model === 'string' && /^[A-Za-z0-9/._:-]{1,200}$/.test(doc.model))
+  const model = (doc && typeof doc.model === 'string' && /^[A-Za-z0-9/._:-]{1,200}$/.test(doc.model))
     ? doc.model
     : (fallbackModel || null);
   if (!model) throw new ProviderError('invalid_or_incomplete_draft_response');
