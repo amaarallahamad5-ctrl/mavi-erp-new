@@ -3076,6 +3076,8 @@
           <button type="button" class="btn primary sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية</button>
           <button type="button" class="btn primary sm" id="of-fahmy-geo-btn" onclick="officeFahmyGeoModal()">${geoBtnLabel}</button>
           <button type="button" class="btn primary sm" id="of-fahmy-posting-btn" onclick="officeFahmyPostingModal()">📣 مهارة أفضل وقت للنشر</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-posts-btn" onclick="officeFahmyPostsModal()">📝 منشورات جاهزة للنشر</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-outreach-btn" onclick="officeFahmyOutreachModal()">💬 رسايل وصول للعميلات</button>
           <button type="button" class="btn primary sm" id="of-fahmy-read-btn" onclick="officeMarkFahmyRead()">تمام، شفت الفكرة (${esc(idea.day)})</button>
           <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
         </div>`;
@@ -3216,6 +3218,116 @@
         </div>` : ''}
       <div class="of-actions" style="margin-top:14px">
         <button type="button" class="btn sm" onclick="officeFahmyGeoScan()">↻ افحص دلوقتي حالًا</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  const jsAttr = (v) => JSON.stringify(String(v)).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+
+  window.officeCopyText = async function (txt) {
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast('اتنسخ ✅ — النشر والإرسال بإيدك زي ما اتفقنا');
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('اتنسخ ✅'); } catch (_) { toast('انسخيه يدوي من الصندوق'); }
+      ta.remove();
+    }
+  };
+
+  window.officeFahmyPostsModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيجمع أقوى القطع من بياناتك ويكتب المنشورات... ثواني</div>`;
+    ovl.classList.add('on');
+    let d;
+    try {
+      d = await officeApi('/fahmy/skill/posts');
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">📝 منشورات جاهزة</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التجهيز</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">📝 منشورات جاهزة للنشر — من أرقامك الحقيقية</h3>
+      <div class="sub" style="margin-top:4px">فهمي كتبها على القطع الأعلى طلبًا والموسم الحالي. انسخي وانشري على صفحاتك بنفسك ${d.season_ar ? '· ' + esc(d.season_ar) : ''}</div>
+      <div style="margin-top:8px;font-size:11.5px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:7px 12px">🔒 المنشورات من بيانات الكتالوج العام بس — وكل حاجة بتنشر بإيدك، مفيش نشر تلقائي.</div>
+      <div style="display:grid;gap:12px;margin-top:12px">
+        ${d.posts.map(p => `
+          <div style="border:1px solid #dbe4ef;border-radius:14px;padding:13px 15px;background:#f8fafc">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+              <strong style="font-size:14px;color:#172b4b">${esc(p.title_ar)}</strong>
+              ${p.best_time_ar ? `<span class="of-pill test">${esc(p.best_time_ar)}</span>` : ''}
+            </div>
+            <div style="margin-top:9px;background:#fff;border:1px dashed #c9d6e5;border-radius:11px;padding:10px 12px;font-size:13px;line-height:1.9;color:#243b53;white-space:pre-wrap" dir="auto">${esc(p.caption_ar)}</div>
+            <div class="of-actions" style="margin-top:10px">
+              <button type="button" class="btn primary sm" onclick='officeCopyText(${jsAttr(p.caption_ar)})'>📋 انسخي المنشور</button>
+              <a class="btn sm" href="${esc(p.image_url)}" target="_blank" rel="noopener">🖼 صورة البوست</a>
+              <a class="btn sm" href="${esc(p.link_url)}" target="_blank" rel="noopener">🔗 الصفحة</a>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyPostsModal()">↻ جهّز تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  window.officeFahmyOutreachModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيكتب رسايل الوصول من مواقف نظامك الحقيقية... ثواني</div>`;
+    ovl.classList.add('on');
+    let d;
+    try {
+      d = await officeApi('/fahmy/skill/outreach');
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">💬 رسايل وصول</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التجهيز</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const groups = {};
+    for (const dr of d.drafts) (groups[dr.situation_ar] = groups[dr.situation_ar] || []).push(dr);
+    const groupNames = Object.keys(groups);
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">💬 رسايل وصول للعميلات — فهمي يكتب وإنتي تبعتين</h3>
+      <div class="sub" style="margin-top:4px">رسايل من مواقف نظامك الحقيقية: الجاهز للتسليم، المتأخرات، المقاسات الناقصة، التصاميم المستنية، والباقي من الدفع.</div>
+      <div style="margin-top:8px;font-size:11.5px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:7px 12px">🔒 الرسايل بتتجهز عندنا — أسماء ورسايل العميلات مش بتخرج من النظام لأي مزود، ومفيش إرسال تلقائي: الضغطة الأخيرة بإيدك على واتساب.</div>
+      ${groupNames.length ? groupNames.map(g => `
+        <details style="margin-top:12px" open>
+          <summary style="cursor:pointer;font-size:13.5px;font-weight:800;color:#23538d">${esc(g)} (${groups[g].length}) ‹</summary>
+          <div style="display:grid;gap:10px;margin-top:10px">
+            ${groups[g].map(dr => `
+              <div style="border:1px solid #e2e8f0;border-radius:13px;padding:11px 13px;background:#fbfcfe">
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+                  <span style="font-size:13px;font-weight:700;color:#172b4b">${esc(dr.customer_name)} ${dr.ref ? `· <span style="color:#5a6b82;font-weight:400">${esc(dr.ref)}</span>` : ''}</span>
+                  ${dr.age_days ? `<span class="of-pill test">منذ ${esc(String(dr.age_days))} يوم</span>` : ''}
+                </div>
+                <div style="margin-top:8px;background:#fff;border:1px dashed #c9d6e5;border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.9;color:#243b53;white-space:pre-wrap">${esc(dr.message_ar)}</div>
+                <div class="of-actions" style="margin-top:9px">
+                  <a class="btn primary sm" href="${esc(dr.wa_link)}" target="_blank" rel="noopener">💬 افتحي واتساب وأرسلي</a>
+                  <button type="button" class="btn sm" onclick='officeCopyText(${jsAttr(dr.message_ar)})'>📋 انسخي النص</button>
+                </div>
+              </div>`).join('')}
+          </div>
+        </details>`).join('') : '<div style="margin-top:14px;text-align:center;color:#5a6b82;padding:16px">مفيش مواقف محتاجة متابعة دلوقتي — كل حاجة سليمة ✅</div>'}
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyOutreachModal()">↻ جهّز تاني</button>
         <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
       </div>`;
   };

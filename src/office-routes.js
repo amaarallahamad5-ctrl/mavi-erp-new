@@ -340,6 +340,34 @@ router.get('/fahmy/skill/posting', A.requireOwner, (req, res) => {
   }
 });
 
+/* MARKETING SKILL: مهارة النشر الجاهز — posts she publishes HERSELF.
+   Owner-only, local generation from public catalogue data. */
+router.get('/fahmy/skill/posts', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const base = (dbSetting('public_url', '') || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
+    const data = OfficeFahmy.readyPosts(base);
+    auditOfficeAi(actor, 'fahmy_posts_skill');
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* MARKETING SKILL: مهارة الوصول للعميلات — WhatsApp drafts SHE sends by
+   tapping. Owner-only, 100% local; names/phones never leave the system and
+   nothing is ever sent automatically. */
+router.get('/fahmy/skill/outreach', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const data = OfficeFahmy.outreachDrafts();
+    auditOfficeAi(actor, 'fahmy_outreach_skill');
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
 /* GEO WATCHER: the owner sees watcher problems immediately and can force a
    fresh scan. Owner-only — the watcher itself is loopback-only. */
 router.post('/fahmy/geo/read', A.requireOwner, (req, res) => {
