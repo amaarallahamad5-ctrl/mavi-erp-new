@@ -933,8 +933,8 @@ async function geoAudit() {
       id: 'descriptions',
       ok: total > 0 && noNote === 0,
       weight: 15,
-      label_ar: noNote === 0 ? 'كل الموديلات ليها وصف عربي غني يفهمه البحث والـAI' : `${noNote} موديل من ${total} من غير وصف — الـAI ومحركات البحث مش هتفهمهم`,
-      fix_ar: noNote > 0 ? 'اكتبي وصف قصير لكل موديل من غير وصف (القماش والقصة والمناسبة) — ده أهم حاجة للظهور' : '',
+      label_ar: total === 0 ? 'مفيش موديلات نشطة في الكتالوج أصلًا' : (noNote === 0 ? 'كل الموديلات ليها وصف عربي غني يفهمه البحث والـAI' : `${noNote} موديل من ${total} من غير وصف — الـAI ومحركات البحث مش هتفهمهم`),
+      fix_ar: total === 0 ? 'ضيفي موديلات للكتالوج وفعّليها — من غير موديلات مفيش حاجة تظهر في البحث' : (noNote > 0 ? 'اكتبي وصف قصير لكل موديل من غير وصف (القماش والقصة والمناسبة) — ده أهم حاجة للظهور' : ''),
     });
   } catch {
     checks.push({ id: 'descriptions', ok: false, weight: 15, label_ar: 'جودة وصف الموديلات', fix_ar: 'تعذر فحص الأوصاف محليًا — راجعي الكتالوج' });
@@ -971,6 +971,76 @@ function bestPosting() {
   return { days, channels: ch, advice, computed_at: Date.now() };
 }
 
+/* ---------- GEO WATCHER: فهمي يراقب الظهور تلقائيًا ٢٤/٧ ----------
+   The owner asked (1.12): فهمي must ALWAYS make sure the pages exist and are
+   published, watch for problems, and push them to her IMMEDIATELY with the
+   fix plan — not wait for her to press buttons. The watcher runs inside the
+   server (loopback self-audit only), persists every scan, and flips is_new
+   on ANY transition (new problem / changed problem set / resolved) so the
+   office UI can badge it like the daily idea. */
+const GEO_WATCH_KEY = 'office_geo_watch';
+function geoWatchStatus() {
+  let st = null;
+  try {
+    const row = get(`SELECT value FROM settings WHERE key='${GEO_WATCH_KEY}'`);
+    st = JSON.parse((row && row.value) || 'null');
+  } catch (_) { st = null; }
+  return st && typeof st === 'object' ? st : null;
+}
+function _persistGeoWatch(st) {
+  run(`INSERT INTO settings(key,value) VALUES('${GEO_WATCH_KEY}',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
+    JSON.stringify(st));
+}
+function runGeoWatchOnce() {
+  return Promise.resolve()
+    .then(() => geoAudit())
+    .then((audit) => {
+      const problems = audit.checks.filter(c => !c.ok).map(c => ({ id: c.id, label_ar: c.label_ar, fix_ar: c.fix_ar || '' }));
+      const prev = geoWatchStatus();
+      const changed = !prev
+        || prev.all_ok !== (problems.length === 0)
+        || JSON.stringify((prev.problems || []).map(p => p.id)) !== JSON.stringify(problems.map(p => p.id));
+      // Push only when there is something to TELL her: a new/changed problem,
+      // or a resolution (problems existed, now gone). A healthy first scan is
+      // silent — no false alarms.
+      const worthPushing = changed && (problems.length > 0 || (!!prev && !prev.all_ok));
+      const st = {
+        at: Date.now(),
+        score: audit.score,
+        all_ok: problems.length === 0,
+        problems,
+        is_new: worthPushing ? 1 : 0,
+      };
+      _persistGeoWatch(st);
+      return st;
+    })
+    .catch((err) => {
+      const st = { at: Date.now(), score: null, all_ok: false, is_new: 1,
+        problems: [{ id: 'watch_error', label_ar: 'فحص الظهور نفسه فشل', fix_ar: 'الموقع مش بيرد على نفسه — راجعي تشغيل السيرفر' }],
+        error: String((err && err.message) || err).slice(0, 100) };
+      _persistGeoWatch(st);
+      return st;
+    });
+}
+function markGeoWatchSeen() {
+  const st = geoWatchStatus();
+  if (st && st.is_new) { st.is_new = 0; _persistGeoWatch(st); }
+  return st;
+}
+let geoWatchTimer = null;
+function startGeoWatcher() {
+  if (process.env.MAVI_GEO_WATCH === '0' || geoWatchTimer) return;
+  const firstMs = Math.max(1000, Number(process.env.MAVI_GEO_WATCH_FIRST_MS) || 20000);
+  const everyMs = Math.max(1, Number(process.env.MAVI_GEO_WATCH_MINUTES) || 30) * 60000;
+  const tick = () => { runGeoWatchOnce().catch(() => {}); };
+  try {
+    const t = setTimeout(tick, firstMs);
+    if (t.unref) t.unref();
+    geoWatchTimer = setInterval(tick, everyMs);
+    if (geoWatchTimer.unref) geoWatchTimer.unref();
+  } catch (_) { /* timers are best-effort */ }
+}
+
 function listRecent(limit = 8) {
   const rows = all('SELECT * FROM fahmy_ideas ORDER BY day DESC LIMIT ?', Math.max(1, Math.min(30, Number(limit) || 8)));
   return rows.map(rowToIdea);
@@ -982,7 +1052,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting, geoWatchStatus, runGeoWatchOnce, markGeoWatchSeen, startGeoWatcher,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },
