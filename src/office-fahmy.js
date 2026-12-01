@@ -1041,6 +1041,192 @@ function startGeoWatcher() {
   } catch (_) { /* timers are best-effort */ }
 }
 
+/* ---------- MARKETING SKILL #4: مهارة النشر الجاهز ----------
+   Ready-to-publish posts grounded ONLY in public store data (style names,
+   public prices, public images, real lead times). She posts them herself.
+   100% local — no provider, nothing auto-published. */
+function seasonArFor(today) {
+  const m = Number(String(today).slice(5, 7));
+  return (m <= 2 || m === 12)
+    ? 'الشتاء — موسم جوازات وأعراس الشتاء'
+    : (m <= 5 ? 'الربيع — مناسبات التخرج وأعراس الربيع'
+      : (m <= 8 ? 'الصيف — أعراس الصيف والإجازات' : 'الخريف — تجهيز شتاء قادم ومناسبات الأعياد'));
+}
+
+function egp(n) {
+  return `${Number(n || 0).toLocaleString('en-US')} جنيه`;
+}
+
+function readyPosts(base) {
+  const today = cairoDate(new Date().toISOString());
+  const cleanBase = String(base || '').replace(/\/+$/, '');
+  const tags = '#MAVI #تفصيل_على_المقاس #فساتين_مصر #مودست_فاشن';
+  const top = all(
+    `SELECT s.id, s.name, s.price, s.sale_price, s.lead_days, s.note, SUM(oi.qty) AS sold
+     FROM order_items oi JOIN styles s ON s.id = oi.style_id
+     JOIN orders o ON o.id = oi.order_id
+     WHERE o.status != 'cancelled' AND s.active = 1 AND s.type = 'made'
+     GROUP BY oi.style_id ORDER BY sold DESC LIMIT 3`
+  );
+  const photoOf = (id) => {
+    const r = get('SELECT id FROM style_images WHERE style_id = ? ORDER BY is_primary DESC, id LIMIT 1', id);
+    return r ? `${cleanBase}/api/catalogue/images/${Number(r.id)}` : `${cleanBase}/brand/og-cover.jpg`;
+  };
+  const rhythm = bestPosting();
+  const bestTimeAr = rhythm.days[0] && rhythm.days[0].orders > 0
+    ? `أفضل توقيت من بياناتك: انشري قبل ذروة يوم ${rhythm.days[0].name}`
+    : '';
+  const posts = [];
+  if (top.length) {
+    const lines = top.map((st) => `• ${st.name} — ${egp(st.sale_price ?? st.price)}`).join('\n');
+    posts.push({
+      id: 'collection',
+      title_ar: 'بوست التشكيلة الأكثر طلبًا',
+      caption_ar: `✨ تشكيلة MAVI — القطع اللي بتتطلب أكتر 🌷\n${lines}\n\nتفصيل على مقاسك من صورة تصميمك أو كتالوجنا، وتوصيل لكل مصر 🇪🇬\nالمتجر: ${cleanBase}/store/\n\n${tags}`,
+      hashtags: tags,
+      image_url: photoOf(top[0].id),
+      link_url: `${cleanBase}/store/`,
+      best_time_ar: bestTimeAr,
+    });
+    const hero = top[0];
+    posts.push({
+      id: 'hero',
+      title_ar: `بوست نجم المبيعات — ${hero.name}`,
+      caption_ar: `⭐ النجم عند MAVI: ${hero.name}\n${hero.note ? hero.note + '\n' : ''}تفصيل على المقاس بمقاساتك بالسنتيمتر — تنفيذ حوالي ${hero.lead_days || 7} يوم عمل.\nالسعر ${egp(hero.sale_price ?? hero.price)}\nالتفاصيل والصور: ${cleanBase}/store/product/${encodeURIComponent(hero.id)}\n\n${tags}`,
+      hashtags: tags,
+      image_url: photoOf(hero.id),
+      link_url: `${cleanBase}/store/product/${encodeURIComponent(hero.id)}`,
+      best_time_ar: bestTimeAr,
+    });
+  } else {
+    posts.push({
+      id: 'catalogue',
+      title_ar: 'بوست تعريفي بالمتجر',
+      caption_ar: `✨ MAVI — تفصيل فساتين وعبايات على المقاس 🌷 من صورة تصميمك أو كتالوجنا، بمقاساتك، وتوصيل لكل مصر 🇪🇬\nالمتجر: ${cleanBase}/store/\n\n${tags}`,
+      hashtags: tags,
+      image_url: `${cleanBase}/brand/og-cover.jpg`,
+      link_url: `${cleanBase}/store/`,
+      best_time_ar: bestTimeAr,
+    });
+  }
+  posts.push({
+    id: 'care',
+    title_ar: 'بوست عناية وضمان (ولاء العميلات)',
+    caption_ar: `🌷 نصيحة عناية من MAVI: بعد المناسبة، فستانك يتعلق على شمعة عريضة بعيدًا عن الشمس والرطوبة، ومفيش كي مباشر على التطريز — بخار خفيف على البعد كفاية.\n\nوسلاحة MAVI معاكِ: أي غلطة صناعة عندنا تتصلح على حسابنا ولو معجبتكش بنهاية مطمئنة اقرأي الضمان: ${cleanBase}/store/returns\n\n${tags}`,
+    hashtags: tags,
+    image_url: `${cleanBase}/brand/og-cover.jpg`,
+    link_url: `${cleanBase}/store/returns`,
+    best_time_ar: '',
+  });
+  return { posts, season_ar: seasonArFor(today), best_time_ar: bestTimeAr, computed_at: Date.now() };
+}
+
+/* ---------- MARKETING SKILL #5: مهارة الوصول للعميلات ----------
+   WhatsApp outreach DRAFTS for the real situations in her system (ready to
+   deliver, late promises, missing measurements, pending custom quotes,
+   outstanding balance). فهمي PREPARES — SHE sends by tapping WhatsApp.
+   100% local: customer names/phones never leave the system, nothing is
+   sent automatically, and no dates or amounts are ever invented. */
+function waDigits(phone) {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('0')) d = '20' + d.slice(1);
+  if (!d.startsWith('20')) d = '20' + d;
+  return d.length >= 12 && d.length <= 14 ? d : null;
+}
+const OUTREACH_SITUATIONS = {
+  ready: 'القطعة جاهزة للتسليم',
+  late: 'تأخير عن موعد التسليم',
+  measure: 'مقاسات ناقصة توقف القص',
+  quote: 'تصميم خاص مستني التسعير',
+  balance: 'باقي من إجمالي الطلب',
+};
+function outreachDrafts() {
+  const today = cairoDate(new Date().toISOString());
+  const nameExpr = `COALESCE(NULLIF(o.contact_name,''), c.name)`;
+  const phoneExpr = `COALESCE(NULLIF(o.contact_phone,''), c.phone)`;
+  const drafts = [];
+  const push = (kind, ref, name, phone, message, ageDays) => {
+    const digits = waDigits(phone);
+    if (!digits || !name) return;
+    drafts.push({
+      kind,
+      situation_ar: OUTREACH_SITUATIONS[kind],
+      ref: String(ref || ''),
+      customer_name: String(name),
+      message_ar: String(message),
+      wa_link: `https://wa.me/${digits}?text=${encodeURIComponent(message)}`,
+      age_days: Number(ageDays) || 0,
+    });
+  };
+
+  // 1) ready to deliver — longest waiting first
+  all(
+    `SELECT o.code, ${nameExpr} AS name, ${phoneExpr} AS phone, o.updated_at
+     FROM orders o JOIN customers c ON c.id = o.customer_id
+     WHERE o.status IN ('ready','delivering') ORDER BY o.updated_at ASC LIMIT 5`
+  ).forEach((r) => push('ready', r.code, r.name, r.phone,
+    `أهلاً ${r.name} 🌷 معاكِ MAVI — خبر حلو: فستانك (${r.code}) خلص تفصيل وجاهز! نتفق على ميعاد التسليم اليناسبك إمتى؟ بانتظار ردك 🌷`,
+    Math.max(0, Math.round((Date.now() - new Date(String(r.updated_at).replace(' ', 'T') + 'Z').getTime()) / 864e5))));
+
+  // 2) late promises — oldest lateness first
+  all(
+    `SELECT o.code, ${nameExpr} AS name, ${phoneExpr} AS phone, o.promise_date
+     FROM orders o JOIN customers c ON c.id = o.customer_id
+     WHERE o.status NOT IN ('delivered','cancelled') AND o.promise_date IS NOT NULL AND o.promise_date < ?
+     ORDER BY o.promise_date ASC LIMIT 5`, today
+  ).forEach((r) => push('late', r.code, r.name, r.phone,
+    `أهلاً ${r.name} 🌷 معاكِ MAVI — بنتابع طلبك (${r.code}) ونعتذر لو حصل أي تأخير عن الموعد المتفق عليه. فريقنا شغّال عليه دلوقتي، وحابين نضمنلك تجربة تستاهليها: تحبي نثبت معاكِ ميعاد تسليم جديد يناسبك ويثبت فورًا؟ 🌷`,
+    Math.max(0, Math.round((new Date(today) - new Date(r.promise_date)) / 864e5))));
+
+  // 3) missing measurements (same rule as the research brief)
+  const candidates = all(
+    `SELECT o.id, o.code, ${nameExpr} AS name, ${phoneExpr} AS phone, o.measurements_snapshot, o.customer_id
+     FROM orders o JOIN customers c ON c.id = o.customer_id
+     WHERE o.status IN ('confirmed','cut')
+       AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.status = 'custom_pending')
+     ORDER BY o.created_at ASC LIMIT 60`
+  );
+  for (const o of candidates) {
+    let m = null;
+    if (o.measurements_snapshot) { try { m = JSON.parse(o.measurements_snapshot); } catch (_) {} }
+    if (!m || typeof m !== 'object') m = get('SELECT * FROM measurements WHERE customer_id = ?', o.customer_id);
+    if (hasCompleteMeasurements(m)) continue;
+    push('measure', o.code, o.name, o.phone,
+      `أهلاً ${o.name} 🌷 معاكِ MAVI — عشان نبدأ قص طلبك (${o.code}) على مقاسك بالظبط، محتاجين منك مقاسات الصدر والوسط والهيب والطول المطلوب. فيديو القياس بتاعنا سهل وياخد دقيقتين — ابعتيلي الأرقام وأي وقت يناسبك يبدأ الشغل فورًا 🌷`,
+      0);
+    if (drafts.filter(d => d.kind === 'measure').length >= 5) break;
+  }
+
+  // 4) pending custom quotes — oldest first
+  all(
+    `SELECT cr.id, ${nameExpr} AS name, ${phoneExpr} AS phone, cr.created_at
+     FROM custom_requests cr JOIN customers c ON c.id = cr.customer_id
+     JOIN orders o ON o.id = cr.customer_id
+     WHERE cr.status = 'review' ORDER BY cr.created_at ASC LIMIT 5`
+  ).forEach((r) => push('quote', `CR-${r.id}`, r.name, r.phone,
+    `أهلاً ${r.name} 🌷 معاكِ MAVI — تصميمك الخاص وصلنا وبانراجعه بعناية دلوقتي، وهنرد عليك بالتفاصيل والتسعير وأقرب ميعاد تنفيذ في أسرع وقت. بنحضّره بعناية عشان يطلع في مستوى تصميمك 🌷`,
+    Math.max(0, Math.round((Date.now() - new Date(String(r.created_at).replace(' ', 'T') + 'Z').getTime()) / 864e5))));
+
+  // 5) outstanding balance — oldest first (amount is HER real number)
+  const actives = all(
+    `SELECT o.id, o.code, ${nameExpr} AS name, ${phoneExpr} AS phone, o.delivery_fee, o.created_at,
+       COALESCE((SELECT SUM(oi.unit_price * oi.qty) FROM order_items oi WHERE oi.order_id = o.id), 0) AS goods,
+       COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id), 0) AS paid
+     FROM orders o JOIN customers c ON c.id = o.customer_id
+     WHERE o.status NOT IN ('cancelled') ORDER BY o.created_at ASC`
+  );
+  const outstanding = actives
+    .map((r) => ({ ...r, due: Math.max(0, (r.goods || 0) + (r.delivery_fee || 0) - (r.paid || 0)) }))
+    .filter((r) => r.due > 0)
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    .slice(0, 5);
+  outstanding.forEach((r) => push('balance', r.code, r.name, r.phone,
+    `أهلاً ${r.name} 🌷 معاكِ MAVI — لفتة ودودة بسيطة: باقي من إجمالي طلبك (${r.code}) ${egp(r.due)}. لو الدفع تم يبقى سلمت ومتنساش تأكيدلي، ولو لسه نقدر نسهّلك الدفع بإنستا باي أو فودافون كاش فورًا 🌷`,
+    Math.max(0, Math.round((new Date(today) - new Date(String(r.created_at).slice(0, 10))) / 864e5))));
+
+  return { drafts, situations: OUTREACH_SITUATIONS, computed_at: Date.now() };
+}
+
 function listRecent(limit = 8) {
   const rows = all('SELECT * FROM fahmy_ideas ORDER BY day DESC LIMIT ?', Math.max(1, Math.min(30, Number(limit) || 8)));
   return rows.map(rowToIdea);
@@ -1052,7 +1238,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting, geoWatchStatus, runGeoWatchOnce, markGeoWatchSeen, startGeoWatcher,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting, geoWatchStatus, runGeoWatchOnce, markGeoWatchSeen, startGeoWatcher, readyPosts, outreachDrafts,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },
