@@ -98,7 +98,10 @@ function buildFahmyFreeBody(brief, steer = null) {
     'ممنوع أي إرسال تلقائي أو وعد بالتواصل مع العميلات نيابة عن المالكة. ' +
     'أعد JSON فقط بمفاتيح: analysis (تحليل المدير قبل الفكرة — الموقف من الأرقام + قراءة السوق والموسم والمنافسين + القرار وليه، من ١٢٠ إلى ٩٠٠ حرف)، ' +
     'title (عنوان قوي محدد حتى ١٤٠ حرف)، body (التفاصيل الكاملة من ٧٠٠ إلى ١٦٠٠ حرف)، steps (مصفوفة من ٣ إلى ٦ خطوات عملية قصيرة)، ' +
-    'measure (إزاي نعرف إن الفكرة نجحت — من علامة لتلات علامات بسيطة، حتى ٣٠٠ حرف).';
+    'measure (إزاي نعرف إن الفكرة نجحت — من علامة لتلات علامات بسيطة، حتى ٣٠٠ حرف)، ' +
+    'post (بوست تسويقي جاهز للنشر على فيسبوك أو إنستجرام باسم MAVI يقدّم فكرة اليوم للعميلات — عربي جذاب مع إيموجي، من ١٥٠ إلى ٩٠٠ حرف، ' +
+    'يذكر ما هو عام ومعلوم فقط: أسماء الموديلات والأسعار العامة ومدة التنفيذ — ممنوع أسماء عميلات أو أرقام مخترعة أو تفاصيل طلبات خاصة، ' +
+    'وهاشتاقات مثل #MAVI #تفصيل_على_المقاس، ولو محتاج رابط المتجر اكتبي [رابط المتجر] كنص ثابت).';
   return {
     model: FREE_AGENT_MODEL,
     referrer: 'mavi-erp',
@@ -116,7 +119,7 @@ function buildFahmyFreeBody(brief, steer = null) {
       },
     ],
     stream: false,
-    max_tokens: 3000,
+    max_tokens: 3500,
     temperature: 0.35,
   };
 }
@@ -165,7 +168,9 @@ function parseFahmyFreeResponse(status, rawBuffer) {
     ? idea.analysis.trim() : '';
   const measure = typeof idea.measure === 'string' && idea.measure.trim().length >= 20 && idea.measure.trim().length <= 380
     ? idea.measure.trim() : '';
-  return { title, body: bodyText, steps, analysis_ar: analysis, measure_ar: measure, model_reported: 'pollinations:openai' };
+  const post = typeof idea.post === 'string' && idea.post.trim().length >= 60 && idea.post.trim().length <= 1200
+    ? idea.post.trim() : '';
+  return { title, body: bodyText, steps, analysis_ar: analysis, measure_ar: measure, post_ar: post, model_reported: 'pollinations:openai' };
 }
 
 /* Gated keyless generation: explicit brief (+ injectable transport for tests).

@@ -3013,6 +3013,17 @@
             <div style="font-size:12px;font-weight:800;color:#14532d;margin-bottom:4px">📏 إزاي نعرف إن الفكرة نجحت</div>
             <div style="font-size:12.5px;line-height:1.8;color:#1a5c2e;white-space:pre-wrap">${esc(measure)}</div>
           </div>` : ''}
+        ${!compact && idea.post_ar ? (() => {
+          const post = String(idea.post_ar);
+          return `
+          <div style="margin-top:10px;background:#eef6fb;border:1px solid #cfe0f0;border-radius:11px;padding:10px 12px">
+            <div style="font-size:12px;font-weight:800;color:#23538d;margin-bottom:4px">📝 بوست النهاردة الجاهز للنشر — فهمي كتبهولك، انسخيه وانشريه بنفسك</div>
+            <div style="background:#fff;border:1px dashed #c9d6e5;border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.9;color:#243b53;white-space:pre-wrap" dir="auto">${esc(post)}</div>
+            <div class="of-actions" style="margin-top:9px">
+              <button type="button" class="btn primary sm" onclick='officeCopyFahmyPost(${jsAttr(post)})'>📋 انسخي البوست (الرابط بيتحط لوحده)</button>
+            </div>
+          </div>`;
+        })() : ''}
       </div>`;
   }
 
@@ -3223,6 +3234,10 @@
   };
 
   const jsAttr = (v) => JSON.stringify(String(v)).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+  window.officeCopyFahmyPost = async function (txt) {
+    const final = String(txt || '').split('[رابط المتجر]').join(window.location.origin + '/store/');
+    await window.officeCopyText(final);
+  };
 
   window.officeCopyText = async function (txt) {
     try {

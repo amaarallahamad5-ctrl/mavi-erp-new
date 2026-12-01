@@ -20,6 +20,15 @@ test('Publish + outreach skills: she sends, فهمi only prepares, privacy and h
   assert.ok(uiSrc.includes('officeFahmyOutreachModal') && uiSrc.includes('رسايل وصول للعميلات'), 'the outreach button must exist');
   assert.ok(uiSrc.includes('officeCopyText'), 'copy-to-clipboard is her publishing action');
   assert.ok(uiSrc.includes('مفيش إرسال تلقائي'), 'the UI must state: no auto-send');
+  // the AI itself writes the daily post inside the idea (manager → marketer)
+  assert.ok(uiSrc.includes('officeCopyFahmyPost') && uiSrc.includes('[رابط المتجر]'), 'the daily AI post block exists with the store-link placeholder replacement');
+  const faSrc = fs.readFileSync(path.join(ROOT, 'src/free-agent-client.js'), 'utf8');
+  const orSrc = fs.readFileSync(path.join(ROOT, 'src/openrouter-client.js'), 'utf8');
+  for (const [name, src] of [['free-agent', faSrc], ['openrouter', orSrc]]) {
+    assert.ok(src.includes('post (بوست تسويقي جاهز للنشر'), `${name} must be asked for the ready-to-publish post`);
+    assert.ok(src.includes("post_ar: post"), `${name} must return post_ar`);
+    assert.ok(src.includes('ممنوع أسماء عميلات'), `${name} prompt must forbid customer names in the post`);
+  }
 
   const engineSrc = fs.readFileSync(path.join(ROOT, 'src/office-fahmy.js'), 'utf8');
   const fnSlice = (name, next) => engineSrc.slice(engineSrc.indexOf(`function ${name}`), engineSrc.indexOf(next));
