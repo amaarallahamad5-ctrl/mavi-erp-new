@@ -314,6 +314,32 @@ router.get('/fahmy/finance', A.requireOwner, (req, res) => {
   }
 });
 
+/* MARKETING SKILL: مهارة الظهور (GEO/SEO) — local audit of the public pages.
+   Owner-only. Loopback self-fetch only — no external provider involved. */
+router.get('/fahmy/skill/geo', A.requireOwner, async (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const audit = await OfficeFahmy.geoAudit();
+    auditOfficeAi(actor, 'fahmy_geo_audit');
+    res.json({ ok: true, audit });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* MARKETING SKILL: مهارة أفضل وقت للنشر — real weekday/channel rhythm.
+   Owner-only, computed locally from her own orders. */
+router.get('/fahmy/skill/posting', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const posting = OfficeFahmy.bestPosting();
+    auditOfficeAi(actor, 'fahmy_posting_skill');
+    res.json({ ok: true, posting });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
 /* Owner retries the smart research NOW (a failed attempt otherwise waits for
    the 10-minute throttle). Honest result: the idea + the attempt status. */
 router.post('/fahmy/retry-ai', A.requireOwner, async (req, res) => {

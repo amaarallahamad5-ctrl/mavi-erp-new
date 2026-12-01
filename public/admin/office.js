@@ -3063,7 +3063,9 @@
           </details>` : ''}
         <div class="of-actions" style="margin-top:14px">
           <button type="button" class="btn sm" id="of-fahmy-check-btn" onclick="officeFahmyCheckConnection()">🔎 فحص اتصال البحث الذكي</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية — حلل أرقامي</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-geo-btn" onclick="officeFahmyGeoModal()">📈 مهارة الظهور في جوجل والـAI</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-posting-btn" onclick="officeFahmyPostingModal()">📣 مهارة أفضل وقت للنشر</button>
           <button type="button" class="btn primary sm" id="of-fahmy-read-btn" onclick="officeMarkFahmyRead()">تمام، شفت الفكرة (${esc(idea.day)})</button>
           <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
         </div>`;
@@ -3143,6 +3145,98 @@
         </details>` : ''}
       <div class="of-actions" style="margin-top:14px">
         <button type="button" class="btn sm" onclick="officeFahmyFinanceModal()">↻ حلّل تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  window.officeFahmyGeoModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيفحص ظهور موقعك في جوجل ومحركات الذكاء الاصطناعي... ثواني</div>`;
+    ovl.classList.add('on');
+    let a;
+    try {
+      const r = await officeApi('/fahmy/skill/geo');
+      a = r.audit;
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">📈 مهارة الظهور</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر الفحص</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const color = a.score >= 85 ? '#1a7f37' : (a.score >= 60 ? '#8a5a00' : '#b4444f');
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">📈 مهارة الظهور — جوجل ومحركات الذكاء الاصطناعي</h3>
+      <div class="sub" style="margin-top:4px">فحص حقيقي لصفحات موقعك العامة: الخريطة والبيانات المنظمة والوصف — عشان موقعك يظهر في أماكن كتير أكتر.</div>
+      <div style="margin-top:14px;text-align:center;padding:16px;border:2px solid ${color};border-radius:14px;background:#fbfcfe">
+        <div style="font-size:34px;font-weight:900;color:${color}">${a.score} / 100</div>
+        <div style="font-size:13.5px;color:#243b53;margin-top:4px">${esc(a.verdict_ar)}</div>
+      </div>
+      <div style="display:grid;gap:8px;margin-top:12px">
+        ${a.checks.map(c => `
+          <div style="border:1px solid #e2e8f0;border-inline-start:4px solid ${c.ok ? '#1a7f37' : '#b4444f'};border-radius:12px;padding:10px 12px;background:#fbfcfe;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:13px;color:#243b53">${c.ok ? '✅' : '❌'} ${esc(c.label_ar)}</span>
+            <span class="of-pill ${c.ok ? 'ok' : 'urgent'}">${c.ok ? 'جاهز' : 'ناقص'}</span>
+          </div>`).join('')}
+      </div>
+      ${(a.fixes || []).length ? `
+        <div style="margin-top:12px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+          <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 خطة فهمي لرفع الظهور — بالترتيب</div>
+          <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#31517d">
+            ${a.fixes.map(x => `<li>${esc(x)}</li>`).join('')}
+          </ol>
+        </div>` : ''}
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyGeoModal()">↻ افحص تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  window.officeFahmyPostingModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيقرا إيقاع طلباتك الحقيقي... ثواني</div>`;
+    ovl.classList.add('on');
+    let p;
+    try {
+      const r = await officeApi('/fahmy/skill/posting');
+      p = r.posting;
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">📣 مهارة أفضل وقت للنشر</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التحليل</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const maxN = Math.max(1, ...p.days.map(d => d.orders));
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">📣 مهارة أفضل وقت للنشر — من إيقاع طلباتك الحقيقي</h3>
+      <div class="sub" style="margin-top:4px">بنقرا أيام الطلب الفعلية وقنواتها من نظامك، ونقولك تنشري إمتى وفين.</div>
+      <div style="display:flex;gap:6px;align-items:flex-end;height:120px;margin-top:14px;padding:0 6px">
+        ${p.days.slice().reverse().map(d => `
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px" title="${esc(d.name)}: ${d.orders} طلب">
+            <span style="font-size:10.5px;color:#5a6b82">${d.orders}</span>
+            <div style="width:100%;height:${Math.round((d.orders / maxN) * 80) + 6}px;background:${d.orders === maxN ? '#1a7f37' : '#23538d'};border-radius:6px 6px 0 0;opacity:${d.orders === maxN ? '1' : '.75'}"></div>
+            <span style="font-size:10.5px;color:#41566e">${esc(d.name)}</span>
+          </div>`).join('')}
+      </div>
+      <div style="margin-top:12px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+        <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 توصيات النشر</div>
+        <ul style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#31517d">
+          ${p.advice.map(x => `<li>${esc(x)}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyPostingModal()">↻ حلّل تاني</button>
         <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
       </div>`;
   };

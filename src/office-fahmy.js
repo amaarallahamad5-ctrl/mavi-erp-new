@@ -867,6 +867,110 @@ function financeBrief() {
   return { ...b, alerts, recommendations: recs, summary_ar, computed_at: Date.now() };
 }
 
+/* ---------- MARKETING SKILL #2: مهارة الظهور (GEO/SEO audit) ----------
+   Same methodology as the open seo-audit skills, computed LOCALLY by fetching
+   our own public pages over loopback: sitemap live, robots promises, llms.txt,
+   Open Graph, structured data (JSON-LD), and per-style content quality.
+   Score 0–100 + honest Arabic fixes. No provider, no customer data. */
+async function geoAudit() {
+  const port = Number(process.env.PORT || 3000);
+  const base = `http://127.0.0.1:${port}`;
+  const checks = [];
+  // NOTE: named selfGet — `get` is the DB getter in this module's scope
+  const selfGet = async (p) => {
+    const res = await fetch(base + p, { redirect: 'manual' });
+    return { status: res.status, text: await res.text() };
+  };
+  try {
+    const robots = await selfGet('/robots.txt');
+    const ok = robots.status === 200 && /Sitemap:\s*\S*sitemap\.xml/i.test(robots.text);
+    checks.push({ id: 'robots', ok, weight: 15, label_ar: 'robots.txt واضح وبيشاور على الـSitemap', fix_ar: ok ? '' : 'حدّثي robots.txt عشان يشاور على sitemap.xml' });
+  } catch { checks.push({ id: 'robots', ok: false, weight: 15, label_ar: 'robots.txt واضح وبيشاور على الـSitemap', fix_ar: 'ملف robots.txt مش متاح' }); }
+  try {
+    const llms = await selfGet('/llms.txt');
+    checks.push({ id: 'llms', ok: llms.status === 200 && llms.text.length > 200, weight: 10, label_ar: 'ملف llms.txt بيفهم محركات الذكاء الاصطناعي براندك', fix_ar: llms.status === 200 ? 'وسّعي محتوى llms.txt' : 'ضيفي ملف llms.txt بشرح البراند بالإنجليزي' });
+  } catch { checks.push({ id: 'llms', ok: false, weight: 10, label_ar: 'ملف llms.txt بيفهم محركات الذكاء الاصطناعي براندك', fix_ar: 'ضيفي ملف llms.txt بشرح البراند بالإنجليزي' }); }
+  let sitemapCount = 0;
+  try {
+    const sm = await selfGet('/sitemap.xml');
+    sitemapCount = (sm.text.match(/<url>/g) || []).length;
+    checks.push({ id: 'sitemap', ok: sm.status === 200 && sitemapCount >= 5, weight: 20, label_ar: `خريطة الموقع حية وفيها ${sitemapCount} رابط`, fix_ar: sitemapCount >= 5 ? '' : 'الخريطة فاضية — تأكدي إن فيه موديلات نشطة' });
+  } catch { checks.push({ id: 'sitemap', ok: false, weight: 20, label_ar: 'خريطة الموقع (sitemap.xml)', fix_ar: 'خريطة الموقع مش متاحة' }); }
+  let storeLd = false, storeOg = false;
+  try {
+    const store = await selfGet('/store/');
+    storeLd = /application\/ld\+json/.test(store.text) && /ClothingStore/.test(store.text);
+    storeOg = /property="og:image"/.test(store.text);
+    checks.push({ id: 'store_ld', ok: storeLd && storeOg, weight: 20, label_ar: 'بيانات منظمة (JSON-LD) وصور مشاركة (OG) على واجهة المتجر', fix_ar: 'ضيفي Schema وOG tags لصفحة المتجر' });
+  } catch { checks.push({ id: 'store_ld', ok: false, weight: 20, label_ar: 'بيانات منظمة وصور مشاركة على واجهة المتجر', fix_ar: 'صفحة المتجر مش متاحة' }); }
+  try {
+    const styles = all(`SELECT id FROM styles WHERE active = 1 AND type = 'made' ORDER BY id LIMIT 1`);
+    if (!styles.length) {
+      checks.push({ id: 'product', ok: false, weight: 20, label_ar: 'صفحات منتجات مفهرسة لكل موديل', fix_ar: 'ضيفي موديلات للكتالوج الأول' });
+    } else {
+      const prod = await selfGet(`/store/product/${encodeURIComponent(styles[0].id)}`);
+      let ldOk = false, priceOk = false;
+      for (const m of prod.text.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+        try {
+          const doc = JSON.parse(m[1]);
+          const nodes = Array.isArray(doc['@graph']) ? doc['@graph'] : [doc];
+          const productNode = nodes.find(x => x && x['@type'] === 'Product');
+          if (productNode) { ldOk = true; priceOk = !!productNode.offers && Number(productNode.offers.price) > 0; break; }
+        } catch (_) {}
+      }
+      checks.push({ id: 'product', ok: prod.status === 200 && ldOk, weight: 20, label_ar: 'صفحة منتج مفهرسة بـSchema وسعر واضح لمحركات البحث والـAI', fix_ar: 'صفحة المنتج ناقصة البيانات المنظمة' });
+      if (prod.status === 200 && ldOk && !priceOk) checks[checks.length - 1].fix_ar = 'السعر مش ظاهر في بيانات المنتج';
+    }
+  } catch { checks.push({ id: 'product', ok: false, weight: 20, label_ar: 'صفحات منتجات مفهرسة', fix_ar: 'صفحات المنتجات مش متاحة' }); }
+  let stylesNoNote = 0;
+  let stylesTotal = 0;
+  try {
+    stylesNoNote = get(`SELECT COUNT(*) n FROM styles WHERE active = 1 AND type = 'made' AND (note IS NULL OR note = '')`).n;
+    stylesTotal = get(`SELECT COUNT(*) n FROM styles WHERE active = 1 AND type = 'made'`).n;
+    const noNote = stylesNoNote;
+    const total = stylesTotal;
+    checks.push({
+      id: 'descriptions',
+      ok: total > 0 && noNote === 0,
+      weight: 15,
+      label_ar: noNote === 0 ? 'كل الموديلات ليها وصف عربي غني يفهمه البحث والـAI' : `${noNote} موديل من ${total} من غير وصف — الـAI ومحركات البحث مش هتفهمهم`,
+      fix_ar: noNote > 0 ? 'اكتبي وصف قصير لكل موديل من غير وصف (القماش والقصة والمناسبة) — ده أهم حاجة للظهور' : '',
+    });
+  } catch {
+    checks.push({ id: 'descriptions', ok: false, weight: 15, label_ar: 'جودة وصف الموديلات', fix_ar: 'تعذر فحص الأوصاف محليًا — راجعي الكتالوج' });
+  }
+  const totalW = checks.reduce((a, c) => a + c.weight, 0);
+  const gotW = checks.filter(c => c.ok).reduce((a, c) => a + c.weight, 0);
+  const score = totalW > 0 ? Math.round((gotW / totalW) * 100) : 0;
+  const fixes = checks.filter(c => !c.ok && c.fix_ar).map(c => c.fix_ar);
+  const verdict_ar = score >= 85 ? 'ظهورك قوي — كمّلي على البركة 🎉' : (score >= 60 ? 'الأساس موجودة وفي فرص تحسين واضحة' : 'محتاجين نشتغل على الظهور بجدية — في حاجات أساسية ناقصة');
+  return { score, verdict_ar, checks, fixes, sitemap_count: sitemapCount, styles_total: stylesTotal, styles_missing_note: stylesNoNote, computed_at: Date.now() };
+}
+
+/* ---------- MARKETING SKILL #3: مهارة أفضل وقت للنشر ----------
+   Real weekday + channel rhythm from her own orders: when do customers
+   actually order? Post BEFORE the busy days. 100% local SQL. */
+function bestPosting() {
+  const rows = all(
+    `SELECT CAST(strftime('%w', created_at) AS INTEGER) AS wd, COUNT(*) AS n
+     FROM orders WHERE created_at IS NOT NULL GROUP BY wd`
+  );
+  const WD = ['الأحد', 'الإتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+  const days = WD.map((name, i) => ({ name, orders: (rows.find(r => r.wd === i) || {}).n || 0 })).sort((a, b) => b.orders - a.orders);
+  const top = days.filter(d => d.orders > 0).slice(0, 2).map(d => d.name);
+  const slow = [...days].reverse().filter(d => d.orders > 0).slice(0, 1).map(d => d.name);
+  const ch = all(
+    `SELECT channel, COUNT(*) AS n FROM orders WHERE created_at IS NOT NULL GROUP BY channel ORDER BY n DESC`
+  ).map(c => ({ name: CHANNEL_AR[c.channel] || c.channel || '—', orders: c.n }));
+  const advice = [];
+  if (top.length) advice.push(`أعلى أيام الطلب عندك: ${top.join(' و')} — انشري المحتوى والعروض **قبلهم بيوم** عشان تظهري قدام العميلة في اللحظة اللي هي بتفكر.`);
+  else advice.push('لسه مفيش rhythm واضح للطلبات — كمّلي شغل وطلبات أكتر وهنحدد لك أفضل أيام النشر من بياناتك.');
+  if (slow.length && top.length && slow[0] !== top[0]) advice.push(`أهدى يوم: ${slow[0]} — وقت مثالي لمحتوى العناية وخلف الكواليس من غير ما تنافسي عروض تانية.`);
+  if (ch[0]) advice.push(`أنشط قناة طلبات: ${ch[0].name} (${ch[0].orders} طلب) — ثبّتي النشر الأساسي عليها، وكل قناة تانية محتوى أخف.`);
+  if (ch[1]) advice.push(`تاني قناة: ${ch[1].name} (${ch[1].orders} طلب) — انقلي منها أقوى العروض مع تكرار أقل.`);
+  return { days, channels: ch, advice, computed_at: Date.now() };
+}
+
 function listRecent(limit = 8) {
   const rows = all('SELECT * FROM fahmy_ideas ORDER BY day DESC LIMIT ?', Math.max(1, Math.min(30, Number(limit) || 8)));
   return rows.map(rowToIdea);
@@ -878,7 +982,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },
