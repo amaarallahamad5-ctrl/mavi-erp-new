@@ -217,6 +217,7 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
       body: 'عملت بحث شامل في أرقام النظام النهاردة ولقيت إن في فرصة كبيرة جدًا لتحسين المتأخرات والتسليمات الجاهزة عندنا في البراند بشكل واضح ومميز اليوم بكل تفاصيلها العملية والعملية جدًا للتنفيذ الفوري_without_any_delay.',
       steps: ['خطوة أولى واضحة', 'خطوة تانية عملية', 'خطوة تالتة سريعة'],
       measure: 'نعرف إنها نجحت لو نفذتِ أول خطوتين النهاردة وسجلتي النتيجة على الطلب.',
+      post: '✨ مع MAVI — فكرة النهاردة للعميلات: فستان على مقاسك بالسنتيمتر من صورة تصميمك أو كتالوجنا 🌷 تنفيذ حوالي ٧ أيام عمل وتوصيل لكل مصر 🇪🇬 اطلبي دلوقتي [رابط المتجر] #MAVI #تفصيل_على_المقاس',
     });
     return Promise.resolve({ status: 200, raw: Buffer.from(JSON.stringify({
       choices: [{ message: { content }, finish_reason: 'stop' }],
@@ -228,6 +229,10 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
   // manager mode: the analysis + success-measure ride along and get persisted
   assert.ok(upgraded.analysis_ar && upgraded.analysis_ar.length >= 40, 'the manager analysis arrives and is kept');
   assert.ok(upgraded.measure_ar && upgraded.measure_ar.length >= 20, 'the success measure arrives and is kept');
+  // AI-written daily post: persisted, brand-tagged, link placeholder intact
+  assert.ok(upgraded.post_ar && upgraded.post_ar.length >= 60, 'the ready-to-publish post arrives and is kept');
+  assert.ok(upgraded.post_ar.includes('#MAVI') && upgraded.post_ar.includes('[رابط المتجر]'), 'the post carries the brand tag and the store-link placeholder');
+  assert.strictEqual(upgraded.post_ar.includes('سعاد'), false, 'the AI post never carries customer names');
   assert.ok(upgraded.plan_kind && upgraded.plan_kind.length >= 3, 'the day plan kind is stamped on the idea');
   assert.ok(upgraded.body_ar.length > 150, 'free-agent ideas carry full details');
 

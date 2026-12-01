@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS fahmy_ideas (
   plan_kind TEXT NOT NULL DEFAULT '',
   analysis_ar TEXT NOT NULL DEFAULT '',
   measure_ar TEXT NOT NULL DEFAULT '',
+  post_ar TEXT NOT NULL DEFAULT '',
   exec_state TEXT NOT NULL DEFAULT '',
   exec_steps_json TEXT NOT NULL DEFAULT '[]',
   exec_started_at REAL,
@@ -57,6 +58,9 @@ function ensureFahmySchema() {
   }
   if (!cols.includes('measure_ar')) {
     db.exec("ALTER TABLE fahmy_ideas ADD COLUMN measure_ar TEXT NOT NULL DEFAULT ''");
+  }
+  if (!cols.includes('post_ar')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN post_ar TEXT NOT NULL DEFAULT ''");
   }
   if (!cols.includes('exec_state')) {
     db.exec("ALTER TABLE fahmy_ideas ADD COLUMN exec_state TEXT NOT NULL DEFAULT ''");
@@ -477,6 +481,7 @@ function rowToIdea(row) {
     plan_kind: row.plan_kind || '',
     analysis_ar: row.analysis_ar || '',
     measure_ar: row.measure_ar || '',
+    post_ar: row.post_ar || '',
     is_new: !!row.is_new,
     created_at: row.created_at,
     read_at: row.read_at || null,
@@ -624,6 +629,7 @@ async function tryAiIdea(brief, options = {}) {
           model: String(out.model_reported || ''),
           analysis_ar: typeof out.analysis_ar === 'string' ? out.analysis_ar : '',
           measure_ar: typeof out.measure_ar === 'string' ? out.measure_ar : '',
+          post_ar: typeof out.post_ar === 'string' ? out.post_ar : '',
           plan_kind: options.steer && options.steer.kind ? options.steer.kind : '',
         };
       }
@@ -648,6 +654,7 @@ async function tryAiIdea(brief, options = {}) {
           model: String(out.model_reported || 'pollinations:openai'),
           analysis_ar: typeof out.analysis_ar === 'string' ? out.analysis_ar : '',
           measure_ar: typeof out.measure_ar === 'string' ? out.measure_ar : '',
+          post_ar: typeof out.post_ar === 'string' ? out.post_ar : '',
           plan_kind: options.steer && options.steer.kind ? options.steer.kind : '',
         };
       }
@@ -692,8 +699,8 @@ async function ensureTodayIdea(options = {}) {
           const ai = await tryAiIdea(brief, { ...options, steer });
           if (ai) {
             run(
-              `INSERT INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, ai_model, plan_kind, analysis_ar, measure_ar)
-               VALUES(?,?,?,?,?,?,?,'ai',1,?,?,?,?,?)
+              `INSERT INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, ai_model, plan_kind, analysis_ar, measure_ar, post_ar)
+               VALUES(?,?,?,?,?,?,?,'ai',1,?,?,?,?,?,?)
                ON CONFLICT(day) DO UPDATE SET
                  topic = excluded.topic,
                  title_ar = excluded.title_ar,
@@ -705,10 +712,11 @@ async function ensureTodayIdea(options = {}) {
                  plan_kind = excluded.plan_kind,
                  analysis_ar = excluded.analysis_ar,
                  measure_ar = excluded.measure_ar,
+                 post_ar = excluded.post_ar,
                  is_new = 1`,
               `fahmy-${day}`, day, ai.topic, ai.title, ai.body,
               JSON.stringify(ai.facts || []), JSON.stringify(ai.steps || []),
-              Date.now(), ai.model || '', steer.kind || '', ai.analysis_ar || '', ai.measure_ar || ''
+              Date.now(), ai.model || '', steer.kind || '', ai.analysis_ar || '', ai.measure_ar || '', ai.post_ar || ''
             );
             recordAiStatus(true, '', ai.model || '');
           } else {
