@@ -144,7 +144,7 @@ router.get('/fahmy/today', A.requireOwner, async (req, res) => {
     let aiReady = false;
     try { const or = require('./openrouter-client'); const cfg = or.createConfig(); cfg.validate(); aiReady = true; } catch (_) { aiReady = false; }
     const freeAgent = (() => { try { return require('./free-agent-client').freeAgentEnabled(); } catch (_) { return false; } })();
-    res.json({ ok: true, idea, previous, unread: idea.is_new ? 1 : 0, ai_ready: aiReady, free_agent: freeAgent, ai_status: OfficeFahmy.aiStatusSummary() });
+    res.json({ ok: true, idea, previous, unread: idea.is_new ? 1 : 0, ai_ready: aiReady, free_agent: freeAgent, ai_status: OfficeFahmy.aiStatusSummary(), geo_watch: OfficeFahmy.geoWatchStatus() });
   } catch (err) {
     sendOfficeError(res, err);
   }
@@ -335,6 +335,30 @@ router.get('/fahmy/skill/posting', A.requireOwner, (req, res) => {
     const posting = OfficeFahmy.bestPosting();
     auditOfficeAi(actor, 'fahmy_posting_skill');
     res.json({ ok: true, posting });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* GEO WATCHER: the owner sees watcher problems immediately and can force a
+   fresh scan. Owner-only — the watcher itself is loopback-only. */
+router.post('/fahmy/geo/read', A.requireOwner, (req, res) => {
+  try {
+    assertExactBody(req.body || {}, []);
+    res.json({ ok: true, geo_watch: OfficeFahmy.markGeoWatchSeen() });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+router.post('/fahmy/geo/scan', A.requireOwner, async (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    const geo_watch = await OfficeFahmy.runGeoWatchOnce();
+    const audit = await OfficeFahmy.geoAudit();
+    auditOfficeAi(actor, 'fahmy_geo_scan');
+    res.json({ ok: true, audit, geo_watch });
   } catch (err) {
     sendOfficeError(res, err);
   }

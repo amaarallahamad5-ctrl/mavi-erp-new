@@ -25,6 +25,7 @@ app.get('/healthz', (_req, res) => {
   catch (e) { console.error('[mavi-health] sqlite check failed'); res.status(503).json({ok:false}); }
 });
 require('./health-monitor').startLocalHealthProbe();
+require('./office-fahmy').startGeoWatcher(); // فهمي watches the visibility stack 24/7 (owner request 1.12)
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 3000;

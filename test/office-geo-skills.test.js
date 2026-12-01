@@ -33,7 +33,7 @@ test('GEO + posting skills: sitemap/product pages live, schema valid, owner-only
   const BASE = `http://127.0.0.1:${PORT}`;
   const child = spawn(process.execPath, ['src/server.js'], {
     cwd: ROOT,
-    env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MAVI_OPENROUTER_ENABLED: '0' },
+    env: { ...process.env, DB_PATH: dbPath, PORT: String(PORT), MAVI_OPENROUTER_ENABLED: '0', MAVI_GEO_WATCH: '0' },
     stdio: ['ignore', fs.openSync('/tmp/geo-test-server.log', 'a'), fs.openSync('/tmp/geo-test-server.log', 'a')],
   });
   try {
@@ -117,6 +117,49 @@ test('GEO + posting skills: sitemap/product pages live, schema valid, owner-only
     assert.strictEqual(posting.days.length, 7, 'all seven weekdays covered');
     assert.ok(posting.channels.length >= 1, 'real channel rhythm');
     assert.ok(posting.advice.length >= 1 && posting.advice.some(x => x.includes('انشري')), 'plain-Arabic posting advice');
+
+    // 6) GEO WATCHER: فهمي watches automatically and PUSHES problems + fix plan
+    const api2 = (method, p2, token) => fetch(`${BASE}/api/admin/office${p2}`, {
+      method, headers: { 'Content-Type': 'application/json', 'X-Mavi-Token': token },
+      body: method === 'POST' ? JSON.stringify({}) : undefined,
+    });
+    const today3 = await (await api2('GET', '/fahmy/today', ownerT)).json();
+    assert.ok('geo_watch' in today3, 'today exposes the watcher state');
+
+    // healthy pages → the first scan records ALL OK (no false alarms)
+    const scan1 = await api2('POST', '/fahmy/geo/scan', ownerT);
+    assert.strictEqual(scan1.status, 200, scan1.status !== 200 ? await scan1.clone().text() : 'scan works');
+    const s1b = await scan1.json();
+    assert.strictEqual(s1b.geo_watch.all_ok, true, 'healthy pages produce no false alarm');
+    assert.strictEqual(s1b.geo_watch.is_new, 0, 'no problem = nothing to push');
+    assert.strictEqual(s1b.audit.score, 100, 'the live stack scores full marks: ' + s1b.audit.score);
+
+    // a page breaks (styles vanish) → the watcher CATCHES it and PUSHES the fix plan
+    const Database2 = require('better-sqlite3');
+    const db2 = new Database2(dbPath);
+    db2.prepare("UPDATE styles SET active = 0").run();
+    db2.close();
+    const scan2 = await api2('POST', '/fahmy/geo/scan', ownerT);
+    const s2b = await scan2.json();
+    assert.strictEqual(s2b.geo_watch.all_ok, false, 'the watcher catches the breakage');
+    assert.strictEqual(s2b.geo_watch.is_new, 1, 'a new problem is flagged UNREAD for her');
+    assert.ok(s2b.geo_watch.problems.length >= 1, 'problems carry the fix plan');
+    assert.ok(s2b.geo_watch.problems.every(p => p.fix_ar && p.label_ar), 'every problem has an Arabic fix');
+
+    // today pushes it immediately; staff never touches any of it
+    const today4 = await (await api2('GET', '/fahmy/today', ownerT)).json();
+    assert.strictEqual(today4.geo_watch.is_new, 1, 'the unread problem rides on today');
+    const readStaff = await api2('POST', '/fahmy/geo/read', staffT);
+    assert.strictEqual(readStaff.status, 403, 'staff never marks watcher alerts');
+    const scanStaff = await api2('POST', '/fahmy/geo/scan', staffT);
+    assert.strictEqual(scanStaff.status, 403, 'staff never forces scans');
+
+    // she opens the report → the alert is marked seen
+    const read1 = await api2('POST', '/fahmy/geo/read', ownerT);
+    const r1b = await read1.json();
+    assert.strictEqual(r1b.geo_watch.is_new, 0, 'opening the report clears the alert');
+    const today5 = await (await api2('GET', '/fahmy/today', ownerT)).json();
+    assert.strictEqual(today5.geo_watch.is_new, 0, 'today stops pushing after she saw it');
   } finally {
     child.kill('SIGKILL');
   }

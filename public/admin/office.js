@@ -3037,6 +3037,15 @@
               <div style="margin-top:8px"><button type="button" class="btn sm" id="of-fahmy-retry-btn" onclick="officeFahmyRetryAi()">🔁 حاول البحث الذكي تاني دلوقتي</button></div>
             </div>`;
           })();
+      const gw = data.geo_watch;
+      const geoBtnLabel = gw && gw.problems && gw.problems.length
+        ? `📈 مهارة الظهور — فيه ${gw.problems.length} مشكلة محتاجة حل`
+        : '📈 مهارة الظهور في جوجل والـAI';
+      const geoLine = gw ? (gw.all_ok
+        ? `<div style="margin-top:8px;font-size:12px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:7px 12px">📈 الظهور ${gw.score}/100 — كل الصفحات موجودة ومنشورة ✅ فهمي بيراقب تلقائيًا كل شوية.</div>`
+        : (gw.is_new
+          ? `<div style="margin-top:8px;font-size:12.5px;color:#8c3038;background:#fdf4f4;border:1px solid #e7b9bd;border-radius:10px;padding:8px 12px"><b>🚨 فهمي بيراقب الظهور لوحده — لقى ${gw.problems.length} مشكلة وابعتلك خطة الحل جوة «مهارة الظهور» تحت.</b></div>`
+          : `<div style="margin-top:8px;font-size:12px;color:#7a4d00;background:#fcf8ee;border:1px solid #f0e3c7;border-radius:10px;padding:7px 12px">📈 الظهور ${gw.score == null ? '—' : gw.score + '/100'} — فيه ${gw.problems.length} مشكلة معروفة بيتابعها فهمي (فتحتيها قبل كده).</div>`)) : '';
       modal.innerHTML = `
         <h3 style="margin:0;color:#172b4b">🔔 فهمي بتاع التسويق — فكرة النهاردة</h3>
         <div class="sub" style="margin-top:4px">فكرة واحدة كل يوم مبنية على بحث في أرقام وطلبات وموديلات حقيقية من النظام — بلا موظفين وهمية وبلا كلام فضفاض.</div>
@@ -3044,6 +3053,7 @@
           ${officeFahmyIdeaHtml(idea, false)}
         </div>
         ${engineLine}
+        ${geoLine}
         <div id="of-fahmy-check-result" style="margin-top:8px;font-size:12.5px;color:#243b53"></div>
         <details style="margin-top:10px">
           <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">تفعيل البحث الذكي بمفتاح (لو بعتلك المفتاح قبل كده) ‹</summary>
@@ -3064,7 +3074,7 @@
         <div class="of-actions" style="margin-top:14px">
           <button type="button" class="btn sm" id="of-fahmy-check-btn" onclick="officeFahmyCheckConnection()">🔎 فحص اتصال البحث الذكي</button>
           <button type="button" class="btn primary sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-geo-btn" onclick="officeFahmyGeoModal()">📈 مهارة الظهور في جوجل والـAI</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-geo-btn" onclick="officeFahmyGeoModal()">${geoBtnLabel}</button>
           <button type="button" class="btn primary sm" id="of-fahmy-posting-btn" onclick="officeFahmyPostingModal()">📣 مهارة أفضل وقت للنشر</button>
           <button type="button" class="btn primary sm" id="of-fahmy-read-btn" onclick="officeMarkFahmyRead()">تمام، شفت الفكرة (${esc(idea.day)})</button>
           <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
@@ -3170,9 +3180,22 @@
       return;
     }
     const color = a.score >= 85 ? '#1a7f37' : (a.score >= 60 ? '#8a5a00' : '#b4444f');
+    // opening the modal = she saw the watcher report; clear the alert flag
+    officeApi('/fahmy/geo/read', { method: 'POST', body: {} }).catch(() => {});
+    const watchLine = `<div style="margin-top:8px;font-size:11.5px;color:#5a6b82;background:#f4f7fb;border:1px solid #dbe4ef;border-radius:10px;padding:7px 12px">👁️ فهمي بيراقب الظهور أوتوماتيك (أول تشغيل + كل ٣٠ دقيقة) وبيبعتلك أي مشكلة فورًا${a.score != null ? ` — آخر فحص: درجة ${a.score}/100` : ''}.</div>`;
+    const problemsBox = (a.checks || []).some(c => !c.ok)
+      ? `<div style="margin-top:12px;border:2px solid #b4444f;border-radius:14px;background:#fdf4f4;padding:12px 14px">
+           <div style="font-size:13.5px;font-weight:800;color:#8c3038;margin-bottom:6px">🚨 مشاكل فهمي طلب حلها فورًا:</div>
+           <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#7a3a40">
+             ${a.checks.filter(c => !c.ok).map(c => `<li>${esc(c.fix_ar || c.label_ar)}</li>`).join('')}
+           </ol>
+         </div>`
+      : '';
     modal.innerHTML = `
       <h3 style="margin:0;color:#172b4b">📈 مهارة الظهور — جوجل ومحركات الذكاء الاصطناعي</h3>
       <div class="sub" style="margin-top:4px">فحص حقيقي لصفحات موقعك العامة: الخريطة والبيانات المنظمة والوصف — عشان موقعك يظهر في أماكن كتير أكتر.</div>
+      ${watchLine}
+      ${problemsBox}
       <div style="margin-top:14px;text-align:center;padding:16px;border:2px solid ${color};border-radius:14px;background:#fbfcfe">
         <div style="font-size:34px;font-weight:900;color:${color}">${a.score} / 100</div>
         <div style="font-size:13.5px;color:#243b53;margin-top:4px">${esc(a.verdict_ar)}</div>
@@ -3192,9 +3215,26 @@
           </ol>
         </div>` : ''}
       <div class="of-actions" style="margin-top:14px">
-        <button type="button" class="btn sm" onclick="officeFahmyGeoModal()">↻ افحص تاني</button>
+        <button type="button" class="btn sm" onclick="officeFahmyGeoScan()">↻ افحص دلوقتي حالًا</button>
         <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
       </div>`;
+  };
+
+  window.officeFahmyGeoScan = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيفحص صفحات موقعك حالًا... ثواني</div>`;
+    ovl.classList.add('on');
+    try {
+      await officeApi('/fahmy/geo/scan', { method: 'POST', body: {} });
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر الفحص');
+    }
+    await window.officeFahmyGeoModal();
   };
 
   window.officeFahmyPostingModal = async function () {
