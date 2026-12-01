@@ -21,6 +21,8 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
+// Windows directory symlinks need Developer Mode/admin; junctions do not.
+const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
 const { verifyBackup } = require('../scripts/verify-backup-file');
 
 const TINY_PNG_DATA_URL =
@@ -86,7 +88,7 @@ function prepareBaselineAppDir(tmpRoot) {
     if (!fs.existsSync(path.join(dir, 'node_modules'))) {
       const linkDir = path.join(tmpRoot, 'baseline-linked');
       fs.cpSync(dir, linkDir, { recursive: true });
-      fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(linkDir, 'node_modules'), 'dir');
+      fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(linkDir, 'node_modules'), LINK_TYPE);
       return { dir: linkDir, mode: 'external_baseline_dir' };
     }
     return { dir, mode: 'external_baseline_dir' };
@@ -106,9 +108,14 @@ function prepareBaselineAppDir(tmpRoot) {
         ['-c', `git archive 995104c4fc7226335374b140a5c5955ac922c125 | tar -x -C "${baseDir}"`],
         { cwd: ROOT, encoding: 'utf8' }
       );
-      assert.strictEqual(tarPipe.status, 0, `git archive 995104c failed: ${tarPipe.stderr}`);
-      fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(baseDir, 'node_modules'), 'dir');
-      return { dir: baseDir, mode: 'git_995104c_exact' };
+      if (tarPipe.error || tarPipe.status !== 0) {
+        // `sh`/`tar` are POSIX-only; a Windows dev box falls through to the
+        // synthesized baseline below instead of failing the whole matrix.
+        console.log(`SKIP: git archive extraction unavailable (${(tarPipe.stderr || (tarPipe.error && tarPipe.error.message) || '').trim()}) — using synthesized baseline`);
+      } else {
+        fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(baseDir, 'node_modules'), LINK_TYPE);
+        return { dir: baseDir, mode: 'git_995104c_exact' };
+      }
     }
   }
 
@@ -123,7 +130,7 @@ function prepareBaselineAppDir(tmpRoot) {
   const srvTxt = fs.readFileSync(srvPath, 'utf8')
     .replace(/admin\.use\('\/office',\s*require\('\.\/office-routes'\)\);\s*/g, '');
   fs.writeFileSync(srvPath, srvTxt);
-  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(synthDir, 'node_modules'), 'dir');
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(synthDir, 'node_modules'), LINK_TYPE);
   return { dir: synthDir, mode: 'zip_core_fallback' };
 }
 
@@ -135,8 +142,18 @@ function prepareBaselineAppDir(tmpRoot) {
     // =========================================================================
     // 1. Validate `scripts/docker-128m-gate.sh` syntax & `scripts/verify-backup-file.js`
     // =========================================================================
-    const bashCheck = spawnSync('bash', ['-n', path.join(ROOT, 'scripts/docker-128m-gate.sh')], { encoding: 'utf8' });
-    assert.strictEqual(bashCheck.status, 0, `docker-128m-gate.sh syntax error: ${bashCheck.stderr}`);
+    // `bash -n` is a Linux/CI gate. On Windows `bash` often resolves to the WSL
+    // stub, which exits 1 without running anything (its message bypasses the
+    // pipe), so probe for a working shell first instead of trusting the exit code.
+    const bashProbe = spawnSync('bash', ['-c', 'echo __mavi_bash_ok__'], { encoding: 'utf8' });
+    const bashUsable = !bashProbe.error && bashProbe.status === 0
+      && String(bashProbe.stdout || '').includes('__mavi_bash_ok__');
+    if (!bashUsable) {
+      console.log('SKIP: bash not usable here — docker-128m-gate.sh syntax check not run');
+    } else {
+      const bashCheck = spawnSync('bash', ['-n', path.join(ROOT, 'scripts/docker-128m-gate.sh')], { encoding: 'utf8' });
+      assert.strictEqual(bashCheck.status, 0, `docker-128m-gate.sh syntax error: ${bashCheck.stderr}`);
+    }
 
     const corruptDbFile = path.join(tmpRoot, 'corrupt.db');
     fs.writeFileSync(corruptDbFile, Buffer.alloc(8192, 0x33));

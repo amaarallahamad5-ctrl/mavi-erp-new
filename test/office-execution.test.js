@@ -88,6 +88,18 @@ function digest(value) {
       headers: { 'Content-Type': 'application/json', 'X-Mavi-Token': token },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    /* seed.js derives every order code from `now - daysAgo` (MV-<yymm>-<n>),
+       so a literal code rots as soon as the calendar moves past the window it
+       was written in. Resolve codes from the live list instead. */
+    const orderCodeFor = async (status) => {
+      const r = await fetch(`${BASE}/api/admin/orders?status=${encodeURIComponent(status)}&limit=50`, {
+        headers: { 'X-Mavi-Token': ownerT },
+      });
+      assert.strictEqual(r.status, 200, `list ${status} orders`);
+      const rows = (await r.json()).orders || [];
+      assert.ok(rows.length, `seed must provide at least one '${status}' order`);
+      return rows[0].code;
+    };
 
     // 0. UI contract: the 5-state distinction + honest buttons exist ----------------------------
     const uiSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.js'), 'utf8');
@@ -147,7 +159,7 @@ function digest(value) {
     assert.strictEqual(staffExec.status, 403, 'staff must never execute');
     // non-action kinds have no execution tool
     const qc = await api('POST', '/jobs', ownerT, {
-      kind: 'quality_delivery_checklist', payload: { order_code: 'MV-2611-110' }, idempotency_key: 'exec-qc-guard',
+      kind: 'quality_delivery_checklist', payload: { order_code: await orderCodeFor('sewing') }, idempotency_key: 'exec-qc-guard',
     });
     const qcId = (await qc.json()).job.id;
     const qcExec = await api('POST', `/jobs/${qcId}/execute`, ownerT, {});
@@ -188,7 +200,7 @@ function digest(value) {
     assert.ok(pageRestored.includes(oldNote), 'previous note back on the public page');
 
     // 2. TOOL #2 — delivery promise date, full verified lifecycle --------------------------------
-    const code = 'MV-2611-110';
+    const code = await orderCodeFor('sewing');
     const editState0 = await (await fetch(`${BASE}/api/admin/orders/${code}/edit`, { headers: { 'X-Mavi-Token': ownerT } })).json();
     const originalDate = editState0.order.promise_date;
 
@@ -250,15 +262,21 @@ function digest(value) {
 
     // delivered orders refuse new promise drafts
     const deliveredTry = await api('POST', '/jobs', ownerT, {
-      kind: 'delivery_promise_draft', payload: { order_code: 'MV-2609-101' }, idempotency_key: 'exec-promise-delivered',
+      kind: 'delivery_promise_draft', payload: { order_code: await orderCodeFor('delivered') }, idempotency_key: 'exec-promise-delivered',
     });
     assert.strictEqual(deliveredTry.status, 409, 'delivered order must refuse');
 
     // 3. Honest failure: corrupted proposed date fails EXECUTION, order untouched, retry works ---
+    const failCode = await orderCodeFor('confirmed');
     const fJob = await api('POST', '/jobs', ownerT, {
-      kind: 'delivery_promise_draft', payload: { order_code: 'MV-2611-112' }, idempotency_key: 'exec-promise-fail',
+      kind: 'delivery_promise_draft', payload: { order_code: failCode }, idempotency_key: 'exec-promise-fail',
     });
     const fJobId = (await fJob.json()).job.id;
+    // Capture the real seeded date instead of hardcoding one: seed.js derives
+    // promise_date from `now` + the style's lead days, so a literal date here
+    // would rot the moment the calendar (or a style's lead_days) moves.
+    const beforeFail = await (await fetch(`${BASE}/api/admin/orders/${failCode}/edit`, { headers: { 'X-Mavi-Token': ownerT } })).json();
+    const originalPromiseDate = beforeFail.order.promise_date;
     await api('POST', '/worker/step', ownerT, { provider: 'fixture', job_id: fJobId });
     const fPrepared = (await (await api('GET', `/jobs/${fJobId}`, ownerT)).json()).job;
 
@@ -282,8 +300,8 @@ function digest(value) {
     assert.strictEqual(fApproved.execution_result.ok, false);
     assert.ok(fApproved.execution_result.error_code, 'failure carries an error code');
 
-    const editState2 = await (await fetch(`${BASE}/api/admin/orders/MV-2611-112/edit`, { headers: { 'X-Mavi-Token': ownerT } })).json();
-    assert.strictEqual(editState2.order.promise_date, '2026-11-28', 'failed execution left the order date untouched');
+    const editState2 = await (await fetch(`${BASE}/api/admin/orders/${failCode}/edit`, { headers: { 'X-Mavi-Token': ownerT } })).json();
+    assert.strictEqual(editState2.order.promise_date, originalPromiseDate, 'failed execution left the order date untouched');
 
     // fix the action payload, then the owner retries execution manually → verified
     const db2 = new Database(dbPath);
@@ -298,7 +316,7 @@ function digest(value) {
     const retriedJob = (await retry.json()).job;
     assert.strictEqual(retriedJob.execution, 'verified');
     assert.strictEqual(retriedJob.execution_result.new_date, '2026-12-10');
-    const editState3 = await (await fetch(`${BASE}/api/admin/orders/MV-2611-112/edit`, { headers: { 'X-Mavi-Token': ownerT } })).json();
+    const editState3 = await (await fetch(`${BASE}/api/admin/orders/${failCode}/edit`, { headers: { 'X-Mavi-Token': ownerT } })).json();
     assert.strictEqual(editState3.order.promise_date, '2026-12-10');
 
     // 4. The chat reports the verified execution (no empty «تم العمل») ----------------------------

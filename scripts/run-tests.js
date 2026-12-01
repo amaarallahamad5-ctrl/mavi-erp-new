@@ -22,11 +22,19 @@ let passed = 0;
 let failed = 0;
 const startedAt = Date.now();
 
+// Windows releases a killed server's SQLite handle a few ms after kill(); the
+// suites' `finally` cleanup would then fail on EBUSY after passing every
+// assertion. Load the retry shim into each test process (never into the server
+// children, which only inherit NODE_OPTIONS).
+const nodeArgs = process.platform === 'win32'
+  ? ['--require', path.join(root, 'test', 'support', 'rm-retry.js')]
+  : [];
+
 for (const file of files) {
   const fullPath = path.join(testDir, file);
   const t0 = Date.now();
   process.stdout.write(`▶ ${file} ... `);
-  const res = spawnSync(process.execPath, [fullPath], {
+  const res = spawnSync(process.execPath, [...nodeArgs, fullPath], {
     cwd: root,
     env: { ...process.env, AUTO_SEED: '0' },
     encoding: 'utf8',

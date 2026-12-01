@@ -48,7 +48,9 @@ test('Gated OpenRouter AI provider: engine flow, client contracts, and owner-onl
   assert.ok(clientSrc.includes("max_price: { prompt: 0, completion: 0 }"), '0-cost enforcement must stay in the request body');
   assert.ok(clientSrc.includes("data_collection: 'deny'"), 'provider data collection must stay denied');
 
-  const uiSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.js'), 'utf8');
+  // Normalise line endings: the assertions below match multi-line template
+  // literals, and a Windows checkout (CRLF) would never match them.
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.js'), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(uiSrc.includes('officeRunAiStep'), 'UI must have an AI step handler');
   assert.ok(uiSrc.includes('of-ai-step-btn'), 'UI must have the AI step button');
   assert.ok(uiSrc.includes("body: { provider: 'openrouter', job_id: jobId }"), 'AI step must request the gated provider explicitly');
@@ -64,6 +66,11 @@ test('Gated OpenRouter AI provider: engine flow, client contracts, and owner-onl
   const unitDbPath = path.join(tmpDir, 'unit-ai.db');
   const unitScript = `process.env.DB_PATH = ${JSON.stringify(unitDbPath)};
 process.env.AUTO_SEED = '0';
+// This suite is offline by contract (mock transports only). Without this flag
+// the first runOnce() would hit https://openrouter.ai/api/v1/models for real,
+// and on a machine where that request succeeds the resolved concrete model id
+// replaces the 'openrouter/free' sentinel the transport below asserts on.
+process.env.MAVI_OFFICE_AI_NO_MODEL_DISCOVERY = '1';
 const assert = require('assert');
 const path = require('path');
 const ROOTP = ${JSON.stringify(ROOT)};

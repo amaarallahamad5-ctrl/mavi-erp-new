@@ -386,12 +386,17 @@ router.get('/ai/config', A.requireOwner, (req, res) => {
 router.post('/ai/alibaba/config', A.requireOwner, (req, res) => {
   try {
     const actor = actorFromRequest(req);
-    assertExactBody(req.body || {}, ['api_key', 'model', 'enabled', 'region']);
+    assertExactBody(req.body || {}, ['api_key', 'model', 'enabled', 'region', 'host']);
     const apiKey = String(req.body.api_key === undefined ? '' : req.body.api_key).trim();
     const model = String(req.body.model || '').trim() || 'qwen-plus';
     const enabled = req.body.enabled === true;
     const region = req.body.region === 'cn' ? 'cn' : 'intl';
-    if (apiKey && !/^sk-[A-Za-z0-9_-]{16,128}$/.test(apiKey)) {
+    const hostRaw = String(req.body.host === undefined ? '' : req.body.host).trim().toLowerCase();
+    if (hostRaw) {
+      const { HOST_RE } = require('./alibaba-client');
+      if (!HOST_RE.test(hostRaw)) throw new PolicyError('invalid_provider_host', 'عنوان المزوّد غير صالح');
+    }
+    if (apiKey && !/^sk-[A-Za-z0-9._-]{16,200}$/.test(apiKey)) {
       throw new PolicyError('missing_or_invalid_server_key', 'مفتاح Alibaba غير صالح');
     }
     if (!/^qwen[a-z0-9._-]{0,40}$/.test(model)) {
@@ -403,6 +408,7 @@ router.post('/ai/alibaba/config', A.requireOwner, (req, res) => {
     setSetting('office_ds_model', model);
     setSetting('office_ds_enabled', enabled ? '1' : '0');
     setSetting('office_ds_region', region);
+    setSetting('office_ds_host', hostRaw);
     setSetting('office_ds_last_test', JSON.stringify(null));
     auditOfficeAi(actor, apiKey ? 'alibaba_config_saved' : 'alibaba_config_updated');
     const ali = require('./alibaba-client');

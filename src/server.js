@@ -1152,6 +1152,12 @@ if (IS_SANDBOX_PREVIEW && process.env.MAVI_PREVIEW_AUTO_ADMIN === '1') {
   });
 }
 
+/* Response compression for every text-ish body below (HTML/JSON/CSS/JS/XML).
+   Mounted before the storefront + static mounts so it also covers streamed
+   files; binary media is filtered out inside the middleware itself.
+   MAVI_COMPRESSION=0 disables it (used to A/B regressions). */
+if (process.env.MAVI_COMPRESSION !== '0') app.use(require('./compression')());
+
 app.use(require('./store-search-pages')({get, all}));
 // Force current admin HTML/JS after a release; old stock-based forms are incompatible.
 app.use('/admin', (_req, res, next) => { res.set('Cache-Control','no-store, max-age=0'); next(); });

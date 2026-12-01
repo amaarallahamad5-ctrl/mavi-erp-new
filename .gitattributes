@@ -1,2 +1,4 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Auto detect text files, store them with LF, and check them out with LF.
+# Tests assert on multi-line source snippets, so CRLF checkouts (Windows
+# default with core.autocrlf=true) must not change what tests read.
+* text=auto eol=lf

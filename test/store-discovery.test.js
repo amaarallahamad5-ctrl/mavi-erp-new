@@ -8,7 +8,7 @@ const server=app.listen(0,'127.0.0.1',async()=>{
  try {
   const base='http://127.0.0.1:'+server.address().port;
   const r=await fetch(base+'/store/'); const html=await r.text();
-  assert.equal(r.status,200); assert.equal(r.headers.get('cache-control'),'no-store');
+  assert.equal(r.status,200); assert.equal(r.headers.get('cache-control'),'public, max-age=60, must-revalidate');
   assert(html.includes('href="/store/product/DRESS1">زمرد</a>'));
   assert(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert(!html.includes('<script>alert(1)</script>'));

@@ -26,7 +26,12 @@ const PATH = '/compatible-mode/v1/chat/completions';
 const { ProviderError } = require('./openrouter-client');
 
 const MODEL_RE = /^qwen[a-z0-9._-]{0,40}$/;
-const KEY_RE = /^sk-[A-Za-z0-9_-]{16,128}$/;
+/* Workspace-scoped keys (sk-ws-…) contain dots and run longer than the
+   generic sk-… form, so the charset and cap follow the real key shape. */
+const KEY_RE = /^sk-[A-Za-z0-9._-]{16,200}$/;
+/* A custom Model Studio workspace answers on its own MaaS host instead of
+   the public dashscope endpoints; only a bare hostname is ever accepted. */
+const HOST_RE = /^[a-z0-9][a-z0-9.-]{0,120}\.[a-z]{2,24}$/i;
 
 function createConfig(env = process.env) {
   const staging = env.MAVI_STAGING_MODE === '1' || isStagingMode();
@@ -34,7 +39,8 @@ function createConfig(env = process.env) {
   const settingsModel = String(setting('office_ds_model') || '').trim();
   const settingsEnabled = setting('office_ds_enabled') === '1';
   const region = String(setting('office_ds_region') || 'intl') === 'cn' ? 'cn' : 'intl';
-  const host = region === 'cn' ? HOST_CN : HOST_INTL;
+  const customHost = String(setting('office_ds_host') || '').trim().toLowerCase();
+  const host = HOST_RE.test(customHost) ? customHost : (region === 'cn' ? HOST_CN : HOST_INTL);
   const model = settingsModel || 'qwen-plus';
   const tokenCap = Number(setting('office_ds_token_cap')) || 900000;
 
@@ -62,6 +68,8 @@ function createConfig(env = process.env) {
       enabled: settingsEnabled && !staging,
       source: settingsKey ? 'settings' : 'none',
       region,
+      host,
+      custom_host: host !== (region === 'cn' ? HOST_CN : HOST_INTL),
       key_present: settingsKey.length > 0,
       key_tail: settingsKey ? settingsKey.slice(-4) : '',
       model,
@@ -144,16 +152,10 @@ module.exports = {
   PATH,
   ProviderError,
   MODEL_RE,
+  KEY_RE,
+  HOST_RE,
   createConfig,
   recordTokensUsed,
   guardBeforeRequest,
   testConnection,
-  HOST_INTL,
-  HOST_CN,
-  PATH,
-  ProviderError,
-  MODEL_RE,
-  createConfig,
-  recordTokensUsed,
-  guardBeforeRequest,
 };
