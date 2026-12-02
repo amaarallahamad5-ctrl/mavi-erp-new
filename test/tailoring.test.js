@@ -6,7 +6,7 @@ let seed=spawnSync(process.execPath,['src/seed.js'],{cwd:root,env:{...process.en
 const server=spawn(process.execPath,['src/bootstrap.js'],{cwd:root,env:{...process.env,DB_PATH:db,PORT:String(port),SHOW_OTP:'0',AUTO_SEED:'0',NODE_ENV:'test'}});const base=`http://127.0.0.1:${port}`;
 async function req(method,url,body,token){let r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});let text=await r.text(),json;try{json=JSON.parse(text)}catch{}return {status:r.status,json,bytes:Buffer.from(text)}}
 (async()=>{try{
- for(let i=0;i<30;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+ for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
  const o=(await req('POST','/api/admin/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token,t=(await req('POST','/api/admin/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token,c=(await req('POST','/api/store/auth/login',{phone:'01012345678',password:'mavi1234'})).json.token;
  const style={id:'DRESS-NEW',name:'فستان اختبار',price:1200,lead_days:10,note:'تفصيل',colours:['أسود','أبيض'],fabrics:['ساتان','شيفون'],active:true};
  assert.equal((await req('POST','/api/admin/catalogue/styles',style,t)).status,403);assert.equal((await req('POST','/api/admin/catalogue/styles',style,o)).status,200);

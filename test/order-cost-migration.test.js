@@ -54,7 +54,7 @@ async function testUnlinkedWorkshop(){
  const child=spawn(process.execPath,['src/bootstrap.js'],{cwd:root,env:{...process.env,DB_PATH:dbPath,PORT:'3368',SHOW_OTP:'0',AUTO_SEED:'0',NODE_ENV:'test'},stdio:'ignore'});
  async function req(method,url,body,token){const r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,json:await r.json()};}
  try{
-  for(let i=0;i<50;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+  for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
   const token=(await req('POST','/api/admin/auth/login',{email:'legacy@test.invalid',password:'test-owner-password'})).json.token;
   const detail=(await req('GET','/api/admin/orders/MV-2401-001',null,token)).json.order;assert.equal(detail.totals.cost,460);
   const path='/api/admin/orders/MV-2401-001/cost-purchases/workshop',list=(await req('GET','/api/admin/orders/MV-2401-001/cost-purchases',null,token)).json;
@@ -70,7 +70,7 @@ async function testInconsistentHistory(){
  const child=spawn(process.execPath,['src/bootstrap.js'],{cwd:root,env:{...process.env,DB_PATH:dbPath,PORT:'3369',SHOW_OTP:'0',AUTO_SEED:'0',NODE_ENV:'test'},stdio:'ignore'});
  async function req(method,url,body,token){const r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,json:await r.json()};}
  try{
-  for(let i=0;i<50;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+  for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
   const token=(await req('POST','/api/admin/auth/login',{email:'legacy@test.invalid',password:'test-owner-password'})).json.token;
   const same=await req('PUT','/api/admin/order-items/1/cost-lines',{lines:[{label:'إضافي قديم',quantity:1,unit_cost:10}]},token);assert.equal(same.status,200);assert.equal(same.json.unit_cost,5);
   const bad=await req('PUT','/api/admin/order-items/1/cost-lines',{lines:[]},token);assert.equal(bad.status,409);

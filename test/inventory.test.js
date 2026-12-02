@@ -6,7 +6,7 @@ for(const s of ['','-wal','-shm'])fs.rmSync(db+s,{force:true});
 let seed=spawnSync(process.execPath,['src/seed.js'],{cwd:root,env:{...process.env,DB_PATH:db},encoding:'utf8'});if(seed.status)throw Error(seed.stderr);
 const server=spawn(process.execPath,['src/server.js'],{cwd:root,env:{...process.env,DB_PATH:db,PORT:String(port),SHOW_OTP:'0'}});const base=`http://127.0.0.1:${port}`;
 async function req(method,url,body,token){let r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,json:await r.json()};}
-(async()=>{try{for(let i=0;i<30;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+(async()=>{try{for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
  let owner=(await req('POST','/api/admin/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token,staff=(await req('POST','/api/admin/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token;
  const fabric={name:'ساتان اختبار',colour:'أسود',details:'ناعم',metres:8,cost_per_metre:55,reorder_level:3};
  assert.equal((await req('POST','/api/admin/inventory/fabric',fabric,staff)).status,403);
