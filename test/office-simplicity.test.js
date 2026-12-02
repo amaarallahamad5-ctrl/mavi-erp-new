@@ -75,4 +75,14 @@ test('The simple shape: two office tabs, zero AI surfaces, the real-data core in
   // previous removal decision still holds
   assert.ok(fs.existsSync(path.join(ROOT, 'src/office-chat.js')) === false, 'the team chat stays deleted');
   assert.ok(!uiSrc.includes("'/chat'"), 'no chat endpoint may be called');
+
+  // and nothing of it may linger in the UI either: no dead bubble styles, no
+  // kind/status label tables, no chat copy in a toast. office.css is checked
+  // too because CSS outlives the markup that used it.
+  const officeCss = fs.readFileSync(path.join(ROOT, 'public/admin/office.css'), 'utf8');
+  assert.ok(!officeCss.includes('.of-chat'), 'the chat bubble styles must be gone from office.css');
+  assert.ok(!officeCss.includes('شات'), 'no chat copy may remain in office.css');
+  for (const gone of ['CHAT_KIND_AR', 'CHAT_STATUS_AR', 'شات']) {
+    assert.ok(!uiSrc.includes(gone), `the chat remnant ${gone} must be gone from office.js`);
+  }
 });

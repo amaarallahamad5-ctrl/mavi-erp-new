@@ -104,14 +104,118 @@ tbody tr.click:hover { background: #f6f4ef; }
    auto layout was letting all 8 columns collapse into the ~585px card. That
    broke Latin tokens mid-word (faceb / ook, onlin / e) and stacked the row
    action button one glyph per line. Channel names and the row action now stay
-   on one line, the items column keeps wrapping for long product names, and the
-   table takes a width floor it can scroll out of instead of squeezing.
+   on one line, the items column keeps wrapping for long product names.
    Scoped to min-width:651px so the <=650px stacked-card layout keeps its own
-   white-space:normal rules (this file loads last and would outrank them). */
+   white-space:normal rules (this file loads last and would outrank them).
+
+   THE TWO TABLES ARE TREATED DIFFERENTLY, because they are different problems.
+
+   ORDERS LIST — nine columns, ~706px of content: it cannot fit a 493px card,
+   so it keeps the shared 700px floor below and scrolls. The cells carry
+   overflow-wrap:anywhere, so shrinking it to the card does not tidy the text,
+   it shatters it — measured, rows went 68px -> 88/123/203px and "إبريق ماء"
+   wrapped as "إبريق م" + "ام". Its money columns are pinned (see below), so
+   الإجمالي and المتبقي stay on screen while it scrolls.
+
+   DASHBOARD — eight columns, and horizontal scroll is precisely what cut
+   الإجمالي off in the first place, so it gets NO floor (min-width:0 below):
+   it takes the card's width and shows every column, measured overflow 0 at
+   every width from 651px to 1366px. What it gives up instead is its
+   open-button column — redundant, because the row itself is clickable, and
+   the 72px it occupied is what squeezed the items column down to 31px. With
+   nothing overflowing, the frozen money pin on this table has nothing to
+   rescue and never moves.
+
+   WHY THE MONEY IS PINNED AT ALL: in RTL the scroll starts at the right
+   (الكود), so a money column sitting at the physical left is the first thing
+   a narrow window cuts. On the orders list the overflow is 116-207px, and
+   without the pin only 19px of الإجمالي would show — the bug the owner
+   reported. The pin keeps it visible with no scroll, and it never covers the
+   row action: sticky only pulls a cell in when its natural position has gone
+   off the left edge, which is exactly when the action cell to its left is
+   already fully off screen. */
 @media (min-width: 651px) {
   .tscroll table { min-width: 700px; }
+  /* The dashboard deliberately has NO floor. Every floor means horizontal
+     scroll, and scroll is what cut الإجمالي off in the first place — so the
+     dashboard takes the card's width exactly and shows all of its columns
+     (measured overflow 0 at every width from 651px up). min-width:0 has to
+     be written explicitly: without it the table falls back to the shared
+     700px above and overflows by 116px at the owner's own window. It cannot
+     shrink past the content minimum on its own — that is what the
+     open-button rule below is for. The orders list keeps the shared 700 —
+     nine columns of data simply cannot fit a 493px card, and its money
+     columns are pinned so they stay visible anyway. */
+  .tscroll table.dash-table { min-width: 0; }
   .admin-order-table td.chan { white-space: nowrap; }
   .admin-order-table td:last-child .btn { white-space: nowrap; }
+
+  /* ---------- Narrow containers: drop the channel column, keep the words ----------
+     Two tables, one squeeze. The 8-column dashboard wants ~593px of content and
+     the 9-column orders list wants ~706px; between the 821px sidebar-collapse
+     breakpoint and ~1080px the card is only 493-739px wide, so the auto layout
+     hands the items column whatever is left — down to 51px on the orders list,
+     i.e. 31px of text after padding, which shatters product names mid-word
+     ("تفا / صيل") and pushes rows to 303px. The money columns sit on the cut
+     side and are handled by the frozen الإجمالي above; the channel column is
+     pure metadata (channel is still on the order page, in the mobile cards and
+     on wide windows), so it is the one that gives its 78px to the items.
+
+     Container query, not a viewport query: the card width depends on the
+     258px sidebar being present (it collapses at 820px), so one viewport
+     number cannot describe "cramped" in both layouts. .tscroll becomes the
+     query container only above 650px, where the table is still a table —
+     below that the stacked-card layout must keep every field, channel
+     included. 739px is the measured floor: orders items = container - 655,
+     and 739 - 655 = 84px leaves ~64px for the longest product word. */
+  .tscroll { container-type: inline-size; }
+  @container (max-width: 739px) {
+    .admin-order-table .chan { display: none; }
+  }
+
+  /* ---------- The dashboard's open-button: redundant, and it is what squeezes
+     the table ----------
+     Measured at vw 821/850/877 (card 493/522/549px): with all eight columns
+     the items column is handed 31-46px, i.e. less than one product word, so
+     names break mid-word ("تفا / صيل") and rows grow to 303px. The row itself
+     is already clickable — <tr class="click" onclick="openOrder(...)"> — so
+     the button adds no capability; it only adds 72px of width. Dropping it
+     gives those 72px to the items column: overflow 0, no broken words, rows
+     68-143px instead of 83-303px, and — because nothing overflows — الإجمالي
+     and الحالة are both simply inside the card, with no scrolling and no
+     frozen cell needed to rescue them.
+
+     674px is where the button stops paying for itself: below it the items
+     column gains real height from the space, above it both layouts already
+     render items on one line. In the mobile stacked-card layout (<=650px)
+     this query does not exist, so the button stays — cards need it. */
+  @container (max-width: 674px) {
+    .dash-table .act { display: none; }
+  }
+
+  /* Frozen money column (dashboard الإجمالي; money-pin is added per table on
+     purpose — the orders list carries TWO money columns and freezing both at
+     the same edge would stack them).
+
+     Physical `left` on purpose: the money td carries direction:ltr (so digits
+     read correctly), which makes inset-inline-end resolve to `right` there and
+     the cell would never pin. `left` means the same thing for the rtl th and
+     the ltr td: the edge RTL scroll starts from, i.e. the edge that gets cut.
+
+     Cost, and why it is the right trade: on the dashboard there is no cost
+     any more — the table takes the card's width exactly (see the no-floor
+     comment above), so the pin has nothing to rescue and never moves. On the
+     orders list it still earns its place: nine columns overflow by 116-207px
+     at the owner's window, and without the pin only 19px of الإجمالي would
+     show. Its status column sits ~248px in from the cut edge (action 130 +
+     المتبقي 55 + الإجمالي 63), so the frozen cell covers 0px of الحالة's tag
+     — measured at every width from 821 to 1366. The shadow stands in for the
+     cell border, which border-collapse:collapse drops on sticky cells. */
+  .admin-order-table th.money-pin,
+  .admin-order-table td.money-pin { position: sticky; left: 0; }
+  .admin-order-table th.money-pin { background: #f7f6f3; box-shadow: 1px 0 0 #e7e3da; z-index: 2; }
+  .admin-order-table td.money-pin { background: #fff; box-shadow: 1px 0 0 #eef2f7; z-index: 1; }
+  tbody tr.click:hover td.money-pin { background: #f6f4ef; }
 }
 
 /* ---------- Modal: focus with a soft veil ---------- */

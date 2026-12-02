@@ -38,7 +38,7 @@
   }
 
   const OFFICE_STATE = {
-    tab: 'summary', // 'summary' | 'drafts' | 'team' | 'chat'
+    tab: 'summary', // 'summary' | 'drafts'
     roleFilter: '',
     deptFilter: 'all',
     jobStatusFilter: 'all',
@@ -1430,19 +1430,6 @@
     }
   };
 
-  /* ---------- شات الفريق (رسائل + طلبات موافقة/رفض) ---------- */
-  const CHAT_KIND_AR = {
-    content_draft: 'مسودة محتوى',
-    community_followup_draft: 'متابعة مجتمع',
-    visual_reel_brief: 'بريف ريلز',
-    seo_readiness_check: 'فحص SEO',
-    landing_page_check: 'فحص صفحة الهبوط',
-    style_page_copy_draft: 'وصف صفحة موديل (تنفيذ حقيقي)',
-    collection_copy_draft: 'وصف مجموعة (تنفيذ حقيقي)',
-    delivery_promise_draft: 'موعد تسليم (تنفيذ حقيقي)',
-  };
-  const CHAT_STATUS_AR = { pending: 'بانتظار قرارك', approved: 'تمت الموافقة ✓', rejected: 'مرفوض ✗' };
-
   window.officeRunFixtureStep = async function () {
     if (!isOwner() || OFFICE_INFLIGHT.has('worker_step')) return;
     const gen = OFFICE_SESSION_GEN;
@@ -1708,7 +1695,7 @@
         } else {
           toast(decision === 'approve'
             ? (handoff && handoff.next_prepared > 0
-              ? `تم الاعتماد ✅ — اتحضّرت ${handoff.next_prepared} مسودة للخطوة الجاية وبانتظار مراجعتك، والمسؤولة أعلنت الاستلام في الشات. المسودة المعتمدة في الأرشيف`
+              ? `تم الاعتماد ✅ — اتحضّرت ${handoff.next_prepared} مسودة للخطوة الجاية وبانتظار مراجعتك. المسودة المعتمدة في الأرشيف`
               : 'تم الاعتماد ✅ — القرار مسجّل والمسودة بقت في تاب «النتائج المعتمدة»، ولو رسالة لعميلة هتظهر في صفحة العملاء للإرسال اليدوي')
             : 'تم الرفض — الطلب رجع للموظف لإعادة الصياغة');
         }

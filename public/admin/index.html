@@ -271,8 +271,8 @@ html[lang='en'] .ux-request[open] summary:after{content:'Hide details ⌄'}
 <link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1">
 <link rel="stylesheet" href="/admin/admin-redesign.css?v=deposit-correction2">
 <link rel="stylesheet" href="/admin/expenses.css?v=expenses1">
-<link rel="stylesheet" href="/admin/office.css?v=office25">
-<link rel="stylesheet" href="/admin/elegance.css?v=elegance2">
+<link rel="stylesheet" href="/admin/office.css?v=office26">
+<link rel="stylesheet" href="/admin/elegance.css?v=elegance7">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -299,7 +299,7 @@ html[lang='en'] .ux-request[open] summary:after{content:'Hide details ⌄'}
 <script src="/admin/deletions.js?v=expenses1"></script>
 <script src="/admin/manual-orders.js?v=delivering1"></script>
 <script src="/admin/reviews.js?v=reviews-3"></script>
-<script src="/admin/office.js?v=office27"></script>
+<script src="/admin/office.js?v=office28"></script>
 <script>
 /* ============================================================
    Everything here talks to /api/admin/*.
@@ -603,8 +603,8 @@ async function dashView(){
   ${officeBand}
 
   <h2 class="sec">${tr('recent_orders')}</h2>
-  <div class="card" style="padding:0;overflow:hidden"><div class="tscroll"><table class="admin-order-table">
-    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th>${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th>${tr('total')}</th>`:''}<th></th></tr></thead>
+  <div class="card" style="padding:0;overflow:hidden"><div class="tscroll"><table class="admin-order-table dash-table">
+    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th class="chan">${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th class="money-pin">${tr('total')}</th>`:''}<th class="act"></th></tr></thead>
     <tbody>${rows.map(o=>`<tr class="click" data-code="${safeCustom(o.code)}" onclick="openOrder(this.dataset.code)">
       <td class="mono" data-label="${tr('order_code')}">${safeCustom(o.code)}</td>
       <td data-label="${tr('customer')}">${safeCustom(o.customer?.name||'')}</td>
@@ -612,8 +612,8 @@ async function dashView(){
       <td class="chan" data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
       <td data-label="${tr('due_date')}" style="font-size:12.5px">${fmtDate(o.promise_date)} ${o.late?`<span class="tag late">${tr('late')}</span>`:''}</td>
       <td data-label="${tr('status')}">${statusTag(o.status)}</td>
-      ${isOwner()?`<td class="money" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>`:''}
-      <td><button class="btn ghost sm" type="button" onclick="event.stopPropagation();openOrder(this.closest('tr').dataset.code)">${tr('open')} ›</button></td></tr>`).join('')}</tbody>
+      ${isOwner()?`<td class="money money-pin" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>`:''}
+      <td class="act"><button class="btn ghost sm" type="button" onclick="event.stopPropagation();openOrder(this.closest('tr').dataset.code)">${tr('open')} ›</button></td></tr>`).join('')}</tbody>
   </table></div></div>`;
 }
 
@@ -633,7 +633,7 @@ function ordersView(requests=''){
   ${adminSearch('orders-search',ORDER_SEARCH,btAdminText('بحث برقم الأوردر أو اسم العميلة أو الهاتف','Search order number, customer or phone'),"ORDER_SEARCH=this.value;filterAdminRows('order-list-rows',this.value,'order-search-empty')")}
   <div class="filters" aria-label="${btAdminText('تصفية حسب الحالة','Filter by status')}">${chips.map(c=>`<button class="chip ${FILTER===c.k?'on':''}" aria-pressed="${FILTER===c.k}" onclick="FILTER='${c.k}';render()">${c.label} <span class="n">${c.n}</span></button>`).join('')}</div>
   <div class="card" style="padding:0;overflow:hidden"><div class="tscroll"><table class="admin-order-table">
-    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th>${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th>${tr('total')}</th><th>${tr('admin_balance_due')}</th>`:''}<th></th></tr></thead>
+    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th class="chan">${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th class="money-pin">${tr('total')}</th><th>${tr('admin_balance_due')}</th>`:''}<th></th></tr></thead>
     <tbody id="order-list-rows">${CACHE.orders.map(o=>`<tr class="click" data-code="${safeCustom(o.code)}" data-search="${safeCustom([o.code,o.customer?.name,o.customer?.phone,o.channel,...o.items.map(i=>i.style_name)].join(' ').toLocaleLowerCase())}" onclick="openOrder(this.dataset.code)">
       <td class="mono" data-label="${tr('order_code')}">${safeCustom(o.code)}</td>
       <td data-label="${tr('customer')}"><div style="font-weight:600">${safeCustom(o.customer?.name||'')}</div><div style="font-size:11px;color:var(--muted)">${safeCustom(o.customer?.area||'')}</div></td>
@@ -641,7 +641,7 @@ function ordersView(requests=''){
       <td class="chan" data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
       <td data-label="${tr('due_date')}" style="font-size:12.5px">${fmtDate(o.promise_date)} ${o.late?`<span class="tag late">${tr('late')}</span>`:''}</td>
       <td data-label="${tr('status')}">${statusTag(o.status)}</td>
-      ${isOwner()?`<td class="money" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>
+      ${isOwner()?`<td class="money money-pin" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>
         <td class="money" data-label="${tr('admin_balance_due')}" style="color:${o.totals.due>0?'var(--bad)':'var(--ok)'}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):o.totals.due<0?btAdminText('زيادة ','Overpaid ')+EGP(-o.totals.due):EGP(o.totals.due)}</td>`:''}
       <td><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">${!['cancelled','delivered'].includes(o.status)?`<button class="btn ghost sm" type="button" data-code="${safeCustom(o.code)}" data-phone="${safeCustom(o.customer?.phone||'')}" onclick="event.stopPropagation();officeOpenOrderAssistant(this.dataset.code,this.dataset.phone)">✨ ${btAdminText('مسودات','Drafts')}</button>`:''}<button class="btn sm" type="button" onclick="event.stopPropagation();openOrder(this.closest('tr').dataset.code)">${btAdminText('فتح التفاصيل','Open details')} ›</button></div></td></tr>`).join('')||`<tr><td colspan="9"><div class="empty">${tr('admin_no_orders')}</div></td></tr>`}</tbody>
   </table></div><div class="admin-search-empty" id="order-search-empty" hidden>${btAdminText('لا توجد أوردرات مطابقة للبحث.','No orders match your search.')}</div></div>

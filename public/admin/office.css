@@ -1189,28 +1189,9 @@
   color: #fff;
 }
 
-/* ===== Phase 4: chat, manager, owner tools ===== */
-
-/* Chat: real bubbles — owner rose-tinted, staff white; roomy scroll area */
-.of-chat-list {
-  max-height: 520px;
-  overflow: auto;
-  padding: 2px;
-  display: grid;
-  gap: 8px;
-}
-
-.of-chat-msg {
-  border: 1px solid #e7e6ec;
-  border-radius: 14px;
-  padding: 10px 14px;
-  background: #fff;
-}
-
-.of-chat-msg.of-chat-owner {
-  background: #fdf5f8;
-  border-color: #eddfe6;
-}
+/* ===== Phase 4: manager, owner tools =====
+   The team chat and its bubble styles were removed with the chat itself
+   (src/office-chat.js is gone; see test/office-simplicity.test.js). */
 
 /* Manager ready-count: calm white strip instead of a blue banner */
 .of-manager-card {
