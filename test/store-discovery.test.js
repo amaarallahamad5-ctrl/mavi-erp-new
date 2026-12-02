@@ -3,7 +3,7 @@ const assert=require('assert');
 const express=require('express');
 const app=express();
 const rows=[{id:'DRESS1',name:'زمرد'},{id:'DRESS2',name:'<script>alert(1)</script>'}];
-app.use(require('../src/store-search-pages')({get:()=>null,all:(sql)=>sql.includes('SELECT id,name FROM styles')?rows:[]}));
+app.use(require('../src/store-search-pages')({get:()=>null,all:(sql)=>sql.includes('SELECT id,name,price,sale_price FROM styles')?rows:[]}));
 const server=app.listen(0,'127.0.0.1',async()=>{
  try {
   const base='http://127.0.0.1:'+server.address().port;

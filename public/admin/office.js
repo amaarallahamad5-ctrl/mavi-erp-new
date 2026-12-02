@@ -39,7 +39,6 @@
 
   const OFFICE_STATE = {
     tab: 'summary', // 'summary' | 'drafts' | 'team' | 'chat'
-    chat: { loaded: false, messages: [], pending: 0 },
     roleFilter: '',
     deptFilter: 'all',
     jobStatusFilter: 'all',
@@ -58,6 +57,7 @@
     editingText: '',
     compose: defaultComposeState(),
     ctx: defaultContextState(),
+    fahmy: { unread: 0, loadedOnce: false }, // فهمي بتاع التسويق — daily idea badge
   };
 
   function findJobAny(jobId) {
@@ -99,6 +99,7 @@
     OFFICE_STATE.editingText = '';
     OFFICE_STATE.compose = defaultComposeState();
     OFFICE_STATE.ctx = defaultContextState();
+    OFFICE_STATE.fahmy = { unread: 0, loadedOnce: false };
   }
   window.maviResetOfficeState = resetOfficeState;
 
@@ -257,6 +258,27 @@
           <span class="of-pill test">${esc(p.kindLabel)}</span>
         </div>
         ${p.decision ? `<div style="margin-top:6px">${esc(p.decision)}</div>` : ''}
+        ${(() => {
+          const sugs = Array.isArray(j.suggestions) ? j.suggestions : [];
+          if (!sugs.length) return '';
+          return `
+            <div style="margin-top:10px;border-top:1px dashed #cfe3d1;padding-top:10px">
+              <div style="font-size:12.5px;font-weight:700;color:#14532d">⚡ اقتراحات جاهزة تتعمل من الكارت — اختاري واحد ودوسي «تطبيق»:</div>
+              <div style="display:grid;gap:6px;margin-top:8px">
+                ${sugs.map(sg => `
+                  <label style="display:flex;gap:8px;align-items:flex-start;border:1px solid #d8e8da;border-radius:10px;padding:8px 10px;background:#ffffff;cursor:pointer;font-size:12.5px;color:#243b53">
+                    <input type="radio" name="of-sug-${esc(j.id)}" value="${esc(sg.id)}" style="margin-top:3px">
+                    <span><strong>${esc(sg.label_ar)}</strong><br><small style="color:#5a6b82;line-height:1.7">${esc(sg.detail_ar)}</small></span>
+                  </label>`).join('')}
+              </div>
+              <div class="of-actions" style="margin-top:8px">
+                <button type="button" class="btn sm" data-apply-sug-job="${esc(j.id)}" ${inflight ? 'disabled aria-busy="true"' : ''} onclick="officeApplySuggestion(this.dataset.applySugJob)" title="تنفيذ حقيقي فوري على النظام — من غير إرسال أي حاجة للعميلة">
+                  ⚡ تطبيق الاختيار على النظام
+                </button>
+                <small style="color:#5a6b82">التطبيق تعديل مباشر في بيانات النظام — الرسايل للعميلات زي ما هي بإيدك.</small>
+              </div>
+            </div>`;
+        })()}
         <div class="of-actions" style="margin-top:10px">
           <button type="button" class="btn primary" data-approve-job="${esc(j.id)}" ${inflight ? 'disabled aria-busy="true"' : ''} onclick="officeDecideJob(this.dataset.approveJob, 'approve')">
             ${inflight ? 'جاري تسجيل القرار...' : (ACTION_KINDS.has(j.kind) ? '✅ اعتماد — يتنفذ على الموقع فورًا ويتحقق تلقائيًا' : '✅ اعتماد — المسودة تبقى جاهزة للاستخدام')}
@@ -514,11 +536,6 @@
           : `<div class="of-empty">${activeRole
               ? `لا توجد حالات مفتوحة حاليًا ضمن قالب مسؤولية «${esc(activeRole.name)}».`
               : 'لا توجد حالات متابعة مفتوحة حاليًا — كل الطلبات النشطة مستوفاة.'}</div>`}
-        <div style="margin-top:14px;padding-top:10px;border-top:1px dashed #e5e5ea;font-size:12px;color:#8a93a3;display:flex;gap:14px;flex-wrap:wrap">
-          <span>مكتب التشغيل:</span>
-          <button type="button" class="of-quiet-link" onclick="officeSwitchTab('hq')">صالة المكتب الحي ›</button>
-          <button type="button" class="of-quiet-link" onclick="officeSwitchTab('team')">أدوار الفريق ›</button>
-        </div>
       </section>
     `;
   }
@@ -702,7 +719,6 @@
     const res = j.result || null;
     const facts = res && Array.isArray(res.facts_used) ? res.facts_used : [];
     const checklist = res && Array.isArray(res.review_checklist) ? res.review_checklist : [];
-    const isTestTemplate = !res || (res.provenance && res.provenance.mode === 'fixture') || j.subject_ref === 'DEMO-PUBLIC-01';
     const orderCode = cardOpts.hideOpenSubject ? '' : resolveJobOrderCode(j);
     const customId = cardOpts.hideOpenSubject ? 0 : resolveJobCustomId(j);
     const displaySubjectRef = resolveJobOrderCode(j) || (resolveJobCustomId(j) ? `CUSTOM-${resolveJobCustomId(j)}` : j.subject_ref);
@@ -717,18 +733,7 @@
             <span class="of-pill ${st.cls}">${esc(st.label)}</span>
             <strong style="font-size:14.5px;color:#172b4b">${esc((res && res.title) || JOB_KIND_LABELS[j.kind] || j.kind)}</strong>
             ${res && res.human_edited ? `<span class="of-pill ok">✎ معدّلة يدويًا</span>` : ''}
-            ${(() => {
-              if (!isTestTemplate) return '';
-              const prov = res && res.provenance;
-              const aiCapable = ['content_draft', 'campaign_brief', 'community_followup_draft', 'visual_reel_brief', 'seo_readiness_check', 'landing_page_check', 'style_page_copy_draft', 'collection_copy_draft'].includes(j.kind);
-              if (prov && prov.ai_fallback_error) {
-                return `<span class="of-pill warn" title="الذكاء الاصطناعي فشل على المسودة دي — السبب: ${esc(String(prov.ai_fallback_error))} — فاتحضرت محليًا من بيانات النظام بدل ما تضيع">محلية — الـ AI فشل (${esc(String(prov.ai_fallback_error))})</span>`;
-              }
-              if (!aiCapable) {
-                return `<span class="of-pill test" title="النوع ده تخطيطي/مالي بالتصميم — بيتحضر محليًا من بيانات النظام ومش بيبعت أي بيانات خارجية">تخطيط/مالي — محلي بالتصميم</span>`;
-              }
-              return `<span class="of-pill test" title="اتحضرت محليًا من بيانات النظام — زر «🤖 أعد التوليد بالذكاء الاصطناعي» موجود تحت لو حابة نسخة AI">محلية — قابلة لإعادة التوليد بالـ AI</span>`;
-            })()}
+            <span class="of-pill test" title="اتحضرت محليًا من بيانات النظام الحقيقية">محلية — من بيانات النظام</span>
           </div>
         </div>
 
@@ -796,6 +801,18 @@
             `}
           </div>
 
+          ${(() => {
+            const ctxFacts = Array.isArray(j.context_facts) ? j.context_facts : [];
+            if (!ctxFacts.length) return '';
+            return `
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:6px">بيانات الكارت الحقيقية من النظام:</div>
+                <div class="of-facts-grid">
+                  ${ctxFacts.map(f => `<div class="of-fact-item"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}
+                </div>
+              </div>`;
+          })()}
+
           ${facts.length ? `
             <div>
               <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:6px">الحقائق المستخدمة وقت توليد المسودة:</div>
@@ -804,6 +821,16 @@
               </div>
             </div>
           ` : ''}
+
+          ${isOwner() && Array.isArray(j.applies) && j.applies.length ? `
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#1a7f37;margin-bottom:6px">✓ اللي اتنفذ فعليًا من هذا الكارت:</div>
+              ${j.applies.map(a => `
+                <div style="border:1px solid #bfdfc2;border-inline-start:4px solid #1a7f37;border-radius:10px;padding:8px 12px;margin-bottom:6px;background:#f7fbf7;font-size:12.5px;color:#14532d">
+                  ${esc(a.summary_ar)} — <span style="color:#5a6b82">${esc(officeArDate(new Date(a.created_at).toISOString()))}${a.restored_at ? ' (رجعت بعدها القيمة السابقة)' : ''}</span>
+                  ${a.restorable ? `<button type="button" class="btn ghost sm" data-restore-aply="${esc(a.id)}" data-restore-aply-job="${esc(j.id)}" ${inflight ? 'disabled' : ''} onclick="officeRestoreSuggestion(this.dataset.restoreAplyJob, this.dataset.restoreAply)">↩ رجّعي القيمة السابقة</button>` : ''}
+                </div>`).join('')}
+            </div>` : ''}
 
           ${checklist.length ? `
             <div>
@@ -821,12 +848,7 @@
           <div class="of-actions" style="margin-top:4px">
             ${res && !isEditing ? `<button type="button" class="btn sm" data-edit-job="${esc(j.id)}" ${inflight ? 'disabled' : ''} onclick="officeStartEditJob(this.dataset.editJob)">✎ تعديل</button>` : ''}
             ${(() => {
-              const aiKindsUi = ['content_draft', 'campaign_brief', 'community_followup_draft', 'visual_reel_brief', 'seo_readiness_check', 'landing_page_check', 'style_page_copy_draft', 'collection_copy_draft'];
-              const orSt = OFFICE_STATE.statusInfo && OFFICE_STATE.statusInfo.openrouter;
-              const aiReadyUi = !!(orSt && ['ready', 'configured_not_tested'].includes(orSt.status));
-              return (isOwner() && aiReadyUi && aiKindsUi.includes(j.kind) && res && res.provenance && res.provenance.mode === 'fixture')
-                ? `<button type="button" class="btn sm" data-regen-job="${esc(j.id)}" ${inflight ? 'disabled aria-busy="true"' : ''} onclick="officeRegenerateAi(this.dataset.regenJob)" title="اسحبي النص المحلي وولّديه من جديد بالذكاء الاصطناعي — لو فشل يرجع المحلي تلقائيًا">🤖 أعد التوليد بالذكاء الاصطناعي</button>`
-                : '';
+              return '';
             })()}
             <button type="button" class="btn ghost sm" data-recheck-job="${esc(j.id)}" ${inflight ? 'disabled aria-busy="true"' : ''} onclick="officeRecheckJob(this.dataset.recheckJob)" title="فحص أن بيانات الطلب ما تغيرتش بعد التحضير">
               فحص تحديث البيانات
@@ -933,44 +955,6 @@
               <p>انسخي النص أو عدّليه أو اعتمديه — ولا حاجة بتتبعت لأي حد لوحدها. لو تغيّرت بيانات الطلب السيرفر يوقف الاعتماد القديم (409) وتحدّثيها أولًا.</p>
             </div>
             <div class="of-toolbar">
-              ${st && st.openrouter ? officeAiStatusChip(st.openrouter) : ''}
-              ${(() => {
-                const orCfg = st && st.openrouter ? st.openrouter : null;
-                const aiConfigured = !!(orCfg && ['ready', 'configured_not_tested'].includes(orCfg.status));
-                const aiKinds = aiConfigured && Array.isArray(orCfg.supported_kinds) && orCfg.supported_kinds.length
-                  ? orCfg.supported_kinds
-                  : (aiConfigured ? ['content_draft', 'campaign_brief'] : []);
-                const aiQueued = aiConfigured
-                  ? OFFICE_STATE.jobs
-                      .filter(j => j.status === 'queued' && aiKinds.includes(j.kind))
-                      .sort((a, b) => Number(a.created_at || 0) - Number(b.created_at || 0))[0] || null
-                  : null;
-                const aiQueuedCount = aiConfigured
-                  ? OFFICE_STATE.jobs.filter(j => j.status === 'queued' && aiKinds.includes(j.kind)).length
-                  : 0;
-                return `${aiQueued ? `
-                <button type="button" class="btn primary sm" id="of-ai-step-btn" ${stepping ? 'disabled aria-busy="true"' : ''} onclick="officeRunAiStep()" data-ai-step-job="${esc(aiQueued.id)}" title="توليد مسودة تسويقية بالذكاء الاصطناعي (نموذج مجاني) — تظهر للمراجعة البشرية فقط">
-                  🤖 توليد بالذكاء الاصطناعي (${esc(aiQueued.id.slice(0, 8))}…)
-                </button>
-                ` : ''}
-                ${aiQueuedCount > 1 ? `
-                <button type="button" class="btn primary sm" id="of-ai-batch-btn" ${stepping ? 'disabled aria-busy="true"' : ''} onclick="officeRunAiBatch()" title="توليد كل المسودات التسويقية في الطابور بالذكاء الاصطناعي خطوة بخطوة — واللي يفشل يتحضر محليًا بدلها">
-                  ⚡ ولّد الطابور بالذكاء الاصطناعي (${aiQueuedCount})
-                </button>
-                ` : ''}
-                <button type="button" class="btn primary sm" id="of-ai-demo-btn" ${stepping || OFFICE_INFLIGHT.has('ai_demo') ? 'disabled aria-busy="true"' : ''} onclick="officeRunAiDemo()" title="تجربة فعلية بدقيقة واحدة: بيعمل مسودة حقيقية لموديل من الكتالوج ويحاول توليدها بالذكاء الاصطناعي فورًا — النتيجة بالصدق: نجحت (الموديل كذا) أو فشلت (الكود كذا)">
-                  🧪 جرّبي الـ AI الآن بمسودة حقيقية
-                </button>
-                <button type="button" class="btn ghost sm" id="of-ai-settings-btn" onclick="officeOpenAiSettings()">⚙ إعدادات الذكاء الاصطناعي</button>
-              ${(() => {
-                const ap = OFFICE_STATE.lastAutoPrepare;
-                if (!ap) return '';
-                if (!ap.ai_attempted && ap.ai_skipped_reason) return '<div style="width:100%;font-size:11.5px;color:var(--muted);margin-top:4px">الـ AI ما اتجربش آخر مرة — السبب: ' + esc(String(ap.ai_skipped_reason)) + ' — استخدمي «🧪 جرّبي الـ AI الآن» لتجربة فعلية</div>';
-                if (!ap.ai_attempted) return '<div style="width:100%;font-size:11.5px;color:var(--muted);margin-top:4px">آخر تحضير تلقائي: مفيش مسودات تسويقية في الطابور للـ AI — استخدمي «🧪 جرّبي الـ AI الآن» لتجربة فعلية</div>';
-                const errCodes = ap.steps.filter(x => x.ai_error).map(x => x.ai_error).join('، ');
-                return '<div style="width:100%;font-size:11.5px;color:var(--muted);margin-top:4px">آخر تحضير تلقائي: ' + ap.ai_succeeded + ' بالذكاء الاصطناعي · ' + ap.ai_fallback + ' محلي كبديل' + (errCodes ? ' (سبب المحلي: ' + esc(errCodes) + ')' : '') + '</div>';
-              })()}`;
-              })()}
               <details style="width:100%;margin-top:2px">
                 <summary style="cursor:pointer;font-size:12px;color:var(--muted);user-select:none">أدوات متقدمة (${queuedCount} في الطابور · ${archiveCnt} في الأرشيف)</summary>
                 <div class="of-actions" style="margin-top:8px">
@@ -1026,253 +1010,77 @@
     `;
   }
 
-  function renderTeamTab() {
-    const depts = ['all'];
-    for (const r of OFFICE_STATE.roles) {
-      if (r.department && !depts.includes(r.department)) depts.push(r.department);
+  /* The marketing department is retired by the owner's decision: AI's only
+     role is the 💡 ideas button, and she executes marketing herself outside.
+     Operations roles (follow-ups, deposits, quality, delivery) stay. */
+  const MARKETING_DEPT = 'التسويق';
+  const MARKETING_KINDS = new Set(['content_draft', 'campaign_brief', 'visual_reel_brief', 'seo_readiness_check', 'landing_page_check', 'style_page_copy_draft', 'collection_copy_draft', 'paid_ad_setup_draft', 'funnel_attribution_report', 'funnel_report']);
+  /* TODAY BOARD («شغل النهاردة»): one page of everything the owner owes
+     today — late delivery promises, orders missing their deposit, and ready
+     customer replies — each row an editable draft + one-click WhatsApp.
+     Real system data only; no AI involved. */
+  const TB_STATUS_DONE_TTL_DAYS = 1;
+  function tbDoneKey() { return 'of_tb_done_' + new Date().toISOString().slice(0, 10); }
+  function tbDoneList() { try { return JSON.parse(localStorage.getItem(tbDoneKey()) || '[]'); } catch (_) { return []; } }
+  window.officeTbSend = function (itemId, phone) {
+    const el = document.getElementById('of-tb-text-' + itemId);
+    const txt = el ? el.value : '';
+    window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(txt), '_blank', 'noopener');
+  };
+  window.officeTbDone = function (itemId) {
+    try {
+      const arr = tbDoneList();
+      if (!arr.includes(itemId)) arr.push(itemId);
+      localStorage.setItem(tbDoneKey(), JSON.stringify(arr));
+    } catch (_) { /* storage may be unavailable — the row just stays */ }
+    const card = document.getElementById('of-tb-card-' + itemId);
+    if (card) card.remove();
+  };
+  const TB_CAT_AR = {
+    late_order: { label: '📦 متأخر عن موعد التسليم', cls: 'urgent' },
+    no_deposit: { label: '💰 محتاج متابعة عربون/دفعة', cls: 'warn' },
+    ready_reply: { label: '💬 رد جاهز للإرسال', cls: 'ok' },
+  };
+  async function officeTodayBoardHtml() {
+    const gen = OFFICE_SESSION_GEN, uid = currentUserId();
+    let data = null;
+    try {
+      data = await officeApi('/today-board', {}, gen, uid);
+    } catch (_) { return ''; } // the board is best-effort — never blocks the office view
+    if (!isCurrentSession(gen, uid) || !data || !Array.isArray(data.items)) return '';
+    const done = tbDoneList();
+    const items = data.items.filter((it) => !done.includes(it.id));
+    if (!items.length) {
+      return `<section class="of-tb" id="of-today-board">
+        <div class="of-tb-head"><b>📌 شغل النهاردة</b><span class="of-pill ok">كل حاجة تحت بريك ✅</span></div>
+        <div class="of-tb-empty">مفيش طلبات متأخرة ولا عربون مستحق ولا ردود مستنية — كل الشغل الحقيقي المستحق عليكي النهاردة خلص. ارجعي للوحة دي على طول في أي وقت.</div>
+      </section>`;
     }
-    const visibleRoles = OFFICE_STATE.deptFilter === 'all'
-      ? OFFICE_STATE.roles
-      : OFFICE_STATE.roles.filter(r => r.department === OFFICE_STATE.deptFilter);
-
-    const openCountByRole = new Map();
-    for (const c of OFFICE_STATE.cases) {
-      openCountByRole.set(c.assignee_role_id, (openCountByRole.get(c.assignee_role_id) || 0) + 1);
-    }
-    const allowedMap = new Map(OFFICE_STATE.allowedKinds.map(k => [k.kind, k]));
-
-    return `
-      <section aria-labelledby="of-team-title" class="of-wrap">
-        <div class="of-sec-head">
-          <div>
-            <h2 id="of-team-title">أدوار الفريق (${visibleRoles.length})</h2>
-            <p>${esc(OFFICE_STATE.teamNote || 'أدوار لتوزيع المسؤوليات ومتابعة الحالات — ليست حسابات دخول مستقلة.')} <span style="color:#1b7a37;font-weight:600">بدون موظفين آليين في الخلفية.</span></p>
-          </div>
+    const card = (it) => {
+      const cat = TB_CAT_AR[it.category] || { label: it.category, cls: 'test' };
+      const lateTag = it.category === 'late_order' && Number(it.days_late) > 0
+        ? ` · <span style="color:var(--bad);font-weight:700">متأخر ${Number(it.days_late)} ${Number(it.days_late) === 1 ? 'يوم' : 'أيام'}</span> (الموعد ${esc(String(it.promise_date || ''))})`
+        : '';
+      return `<div class="of-tb-card" id="of-tb-card-${esc(it.id)}">
+        <div class="of-tb-card-head"><span class="of-pill ${cat.cls}">${cat.label}</span><b>${esc(it.title)}</b>${lateTag}</div>
+        <textarea id="of-tb-text-${esc(it.id)}" rows="3" dir="rtl">${esc(it.text)}</textarea>
+        <div class="of-tb-actions">
+          ${it.wa_phone ? `<button type="button" class="btn primary sm" onclick="officeTbSend('${esc(it.id)}', '${esc(it.wa_phone)}')">💬 ابعت واتساب</button>` : `<span class="of-muted">مفيش رقم تليفون مسجل للعميلة</span>`}
+          <button type="button" class="btn sm" onclick="officeTbDone('${esc(it.id)}')">✅ خلصت</button>
         </div>
-
-        <div class="filters" role="group" aria-label="تصفية المسؤوليات حسب القسم">
-          ${depts.map(d => `
-            <button type="button" class="chip ${OFFICE_STATE.deptFilter === d ? 'on' : ''}" aria-pressed="${OFFICE_STATE.deptFilter === d}" data-dept-filter="${esc(d)}" onclick="officeSetDeptFilter(this.dataset.deptFilter)">
-              ${d === 'all' ? 'كل الأقسام' : esc(d)}
-            </button>
-          `).join('')}
-        </div>
-
-        <div class="of-team-grid">
-          ${visibleRoles.map(r => {
-            const openCnt = openCountByRole.get(r.id) || 0;
-            const roleAllowedKinds = (r.job_kinds || []).filter(k => allowedMap.has(k));
-            return `
-              <article class="of-role-card" data-role-id="${esc(r.id)}">
-                <div class="of-role-top">
-                  <div>
-                    <div class="of-role-name">${esc(r.name)}</div>
-                    <div class="of-role-title">${esc(r.role)} · ${esc(r.department)}</div>
-                  </div>
-                  <span class="of-pill">قالب مسؤولية</span>
-                </div>
-                <div class="of-role-desc">${esc(r.description)}</div>
-                <div class="of-role-gate"><b>حدود الدور:</b> ${esc(r.limits)}</div>
-                <div class="of-meta-row">
-                  <span>الحالات المفتوحة الآن: <b>${openCnt}</b></span>
-                  ${roleAllowedKinds.length
-                    ? `<span class="of-pill test">قالب اختبار متاح: ${roleAllowedKinds.map(k => esc(JOB_KIND_LABELS[k] || k)).join(' ، ')}</span>`
-                    : `<span>نوع المتابعة: <b>إدارة بشرية مباشرة من شاشات النظام</b></span>`}
-                </div>
-                <div class="of-actions">
-                  ${openCnt > 0 ? `
-                    <button type="button" class="btn primary sm" data-filter-role="${esc(r.id)}" onclick="officeFilterCasesByRole(this.dataset.filterRole)">
-                      عرض الحالات المفتوحة (${openCnt}) ›
-                    </button>
-                  ` : ''}
-                  ${roleAllowedKinds.length ? `
-                    <button type="button" class="btn sm" data-role-draft-kind="${esc(roleAllowedKinds[0])}" onclick="officeStartRoleDraft(this.dataset.roleDraftKind)">
-                      تحضير قالب مسودة اختبار
-                    </button>
-                  ` : ''}
-                </div>
-              </article>
-            `;
-          }).join('')}
-        </div>
-      </section>
-    `;
-  }
-
-  function timeAgoAr(ts) {
-    const n = Number(ts);
-    if (!Number.isFinite(n) || n <= 0) return '';
-    const diffSec = Math.max(0, Math.floor(Date.now() / 1000 - n));
-    if (diffSec < 60) return 'الآن';
-    if (diffSec < 3600) return `منذ ${Math.floor(diffSec / 60)} دقيقة`;
-    if (diffSec < 86400) return `منذ ${Math.floor(diffSec / 3600)} ساعة`;
-    return `منذ ${Math.floor(diffSec / 86400)} يوم`;
-  }
-
-  /* Live company pulse: RBAC-safe activity items built from the jobs the current actor is allowed to see.
-     Staff never receive financial job rows from the engine, so their ticker is financially clean by construction. */
-  function buildHqTicker() {
-    const rolesById = new Map(OFFICE_STATE.roles.map(r => [r.id, r]));
-    const recent = OFFICE_STATE.jobs
-      .slice()
-      .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))
-      .slice(0, 10);
-    const items = [];
-    for (const j of recent) {
-      const who = (rolesById.get(j.employee_id) || {}).name || j.employee_id;
-      const jTitle = (j.result && j.result.title) || JOB_KIND_LABELS[j.kind] || j.kind;
-      const when = timeAgoAr(j.updated_at);
-      let eventText = '';
-      if (j.status === 'review') {
-        eventText = `${who} حضّرت مسودة «${jTitle}» — ${isOwner() ? 'بانتظار اعتمادك' : 'بانتظار المالكة'}`;
-      } else if (j.status === 'queued') {
-        eventText = `${who} أضافت مسودة «${jTitle}» إلى الطابور`;
-      } else if (j.status === 'approved') {
-        eventText = `المالكة اعتمدت مسودة «${jTitle}» — محفوظة بدون إرسال`;
-      } else if (j.status === 'used_manually') {
-        const ch = (j.manual_execution && j.manual_execution.channel) || 'manual';
-        eventText = `تم تسجيل إرسال يدوي لمسودة «${jTitle}» عبر ${ch === 'whatsapp' ? 'واتساب' : (ch === 'copy' ? 'النسخ' : 'القناة المسجلة')}`;
-      } else if (j.status === 'rejected') {
-        eventText = `المالكة أرجعت مسودة «${jTitle}» للتعديل`;
-      } else {
-        continue;
-      }
-      items.push({ text: `${eventText}${when ? ` · ${when}` : ''}`, status: j.status });
-    }
-    return items;
-  }
-
-  function renderHqTab() {
-    const rolesById = new Map(OFFICE_STATE.roles.map(r => [r.id, r]));
-    const openCasesByRole = new Map();
-    const latestCaseByRole = new Map();
-    for (const c of OFFICE_STATE.cases) {
-      openCasesByRole.set(c.assignee_role_id, (openCasesByRole.get(c.assignee_role_id) || 0) + 1);
-      if (!latestCaseByRole.has(c.assignee_role_id)) latestCaseByRole.set(c.assignee_role_id, c);
-    }
-
-    const reviewByRole = new Map();
-    const approvedByRole = new Map();
-    const latestJobByRole = new Map();
-    for (const j of OFFICE_STATE.jobs) {
-      if (j.status === 'review') reviewByRole.set(j.employee_id, (reviewByRole.get(j.employee_id) || 0) + 1);
-      if (j.status === 'approved') approvedByRole.set(j.employee_id, (approvedByRole.get(j.employee_id) || 0) + 1);
-      if (!latestJobByRole.has(j.employee_id)) latestJobByRole.set(j.employee_id, j);
-    }
-
-    const totalReview = OFFICE_STATE.jobs.filter(j => j.status === 'review').length;
-    const totalApproved = OFFICE_STATE.jobs.filter(j => j.status === 'approved').length;
-
-    const wings = [
-      {
-        dept: 'الإدارة العليا',
-        title: '🏛️ جناح القيادة والحوكمة',
-        sub: 'تنسيق أولويات الأسبوع وفحص الخصوصية والصلاحيات قبل أي قرار',
-      },
-      {
-        dept: 'التشغيل',
-        title: '⚙️ صالة التشغيل والأتيليه وخدمة العميلات',
-        sub: 'متابعة الطلبات والمقاسات والورش وفحص الجودة وسلامة بيانات الـ ERP',
-      },
-      {
-        dept: 'التسويق',
-        title: '📣 استوديو التسويق والمحتوى والنمو',
-        sub: 'المحتوى العضوي والريلز وفحص صفحات الموديلات والظهور والتحويل',
-      },
-    ];
-
-    return `
-      <section aria-labelledby="of-hq-title" class="of-wrap">
-        <div class="of-hq-hero">
-          <div>
-            <h2 id="of-hq-title">مكتب التشغيل — صالة المكتب الحي</h2>
-            <p>${isOwner()
-              ? 'اضغطي على أي دور لفتح صفحته وتحضير مسودة فورية — المراجعة والاعتماد عندك دايمًا.'
-              : 'اضغطي على أي دور تشغيلي لمتابعة الحالات المسندة وطلب مسودة لمراجعة المالكة.'}</p>
-          </div>
-          <div class="of-hq-kpis">
-            <div class="of-hq-kpi"><strong>${OFFICE_STATE.roles.length || 17}</strong><span>دور</span></div>
-            <div class="of-hq-kpi"><strong>${OFFICE_STATE.cases.length}</strong><span>حالة متابعة نشطة</span></div>
-            <div class="of-hq-kpi"><strong>${totalReview}</strong><span>${isOwner() ? 'بانتظار اعتمادك' : 'بانتظار المالكة'}</span></div>
-            <div class="of-hq-kpi"><strong>${totalApproved}</strong><span>مسودة معتمدة</span></div>
-          </div>
-        </div>
-
-        ${(() => {
-          const tickerItems = buildHqTicker();
-          const chips = tickerItems.length
-            ? tickerItems.map(t => `<span class="of-ticker-item st-${esc(t.status)}">${esc(t.text)}</span>`).join('')
-            : '<span class="of-ticker-item">المكتب جاهز — لا نشاط مسجل بعد، ابدئي بتكليف أي مكتب من الأجنحة أدناه</span>';
-          return `
-            <div class="of-ticker" data-of-ticker="1" aria-label="نبض المكتب الحي — آخر نشاط الشركة">
-              <span class="of-ticker-label">📡 نبض المكتب الحي</span>
-              <div class="of-ticker-track">${chips}</div>
-            </div>
-          `;
-        })()}
-
-        ${wings.map(w => {
-          const wingRoles = OFFICE_STATE.roles.filter(r => r.department === w.dept);
-          if (!wingRoles.length) return '';
-          return `
-            <div class="of-wing" data-wing-dept="${esc(w.dept)}">
-              <div class="of-wing-head">
-                <div>
-                  <h3>${esc(w.title)} (${wingRoles.length})</h3>
-                  <small>${esc(w.sub)}</small>
-                </div>
-                <span class="of-pill">مراجعة بشرية كاملة · 0 إرسال تلقائي</span>
-              </div>
-              <div class="of-desks-grid">
-                ${wingRoles.map(r => {
-                  const revCnt = reviewByRole.get(r.id) || 0;
-                  const openCnt = openCasesByRole.get(r.id) || 0;
-                  const appCnt = approvedByRole.get(r.id) || 0;
-                  const lastJob = latestJobByRole.get(r.id);
-                  const lastCase = latestCaseByRole.get(r.id);
-                  const mgr = r.manager_id ? rolesById.get(r.manager_id) : null;
-                  const mgrLabel = mgr ? mgr.name : 'المالكة مباشرة';
-
-                  let statusBadge = `<span class="of-pill"><span class="of-live-dot" style="background:#7a8aa0;box-shadow:0 0 0 3px rgba(122,138,160,0.18)"></span>جاهز للتكليف</span>`;
-                  if (revCnt > 0) {
-                    statusBadge = `<span class="of-pill warn"><span class="of-live-dot"></span>${isOwner() ? `بانتظار اعتمادك (${revCnt})` : `بانتظار المالكة (${revCnt})`}</span>`;
-                  } else if (openCnt > 0) {
-                    statusBadge = `<span class="of-pill info"><span class="of-live-dot" style="background:#2f6fae;box-shadow:0 0 0 3px rgba(47,111,174,0.18)"></span>حالات نشطة (${openCnt})</span>`;
-                  } else if (appCnt > 0) {
-                    statusBadge = `<span class="of-pill ok"><span class="of-live-dot" style="background:#2e8b57;box-shadow:0 0 0 3px rgba(46,139,87,0.18)"></span>معتمد (${appCnt})</span>`;
-                  }
-
-                  let bubbleText = r.deliverable;
-                  if (lastJob) {
-                    const jTitle = (lastJob.result && lastJob.result.title) || JOB_KIND_LABELS[lastJob.kind] || lastJob.kind;
-                    bubbleText = `آخر مسودة: ${jTitle}`;
-                  } else if (lastCase) {
-                    bubbleText = `متابعة نشطة (${lastCase.subject_code}): ${lastCase.reason_ar}`;
-                  }
-
-                  return `
-                    <button type="button" class="of-desk-card ${revCnt > 0 && isOwner() ? 'has-review' : ''}" data-desk-id="${esc(r.id)}" onclick="officeOpenRoleDesk(this.dataset.deskId)">
-                      <div class="of-desk-top">
-                        <span class="of-desk-avatar" style="background:${esc(r.color || '#53796b')}">${esc(r.initial || r.name.slice(0, 1))}</span>
-                        <div class="of-desk-who">
-                          <strong>${esc(r.name)}</strong>
-                          <span>${esc(r.role)} · التنسيق مع: ${esc(mgrLabel)}</span>
-                        </div>
-                      </div>
-                      <div class="of-desk-bubble">${esc(bubbleText)}</div>
-                      <div class="of-desk-foot">
-                        ${statusBadge}
-                        <span style="font-size:12px;font-weight:700;color:#274b7a">فتح المكتب ›</span>
-                      </div>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </section>
-    `;
+      </div>`;
+    };
+    const groups = ['late_order', 'no_deposit', 'ready_reply'];
+    const sections = groups
+      .map((g) => items.filter((it) => it.category === g))
+      .filter((list) => list.length)
+      .map((list) => `<div class="of-tb-group"><div class="of-tb-group-title">${TB_CAT_AR[list[0].category].label} (${list.length})</div>${list.map(card).join('')}</div>`)
+      .join('');
+    return `<section class="of-tb" id="of-today-board">
+      <div class="of-tb-head"><b>📌 شغل النهاردة</b><span class="of-pill info">${items.length} ${items.length === 1 ? 'حاجة مستحقة عليكي' : 'حاجات مستحقة عليكي'}</span></div>
+      <div class="of-tb-sub">بيانات حقيقية ١٠٠٪ من النظام — عدّلي النص كما تحبي واضغطي «ابعت واتساب»، و«خلصت» بتخفي السطر لحد بكرة.</div>
+      ${sections}
+    </section>`;
   }
 
   async function officeView() {
@@ -1290,6 +1098,8 @@
     }
     if (!isCurrentSession(gen, uid)) return '';
 
+    if (isOwner()) { try { officeRefreshFahmyBadge(); } catch (_) { /* best-effort badge */ } }
+
     const reviewCount = isOwner() ? OFFICE_STATE.jobs.filter(j => j.status === 'review').length : OFFICE_STATE.jobs.length;
 
     let bodyHtml = '';
@@ -1305,16 +1115,10 @@
           </div>
         </div>
       `;
-    } else if (OFFICE_STATE.tab === 'hq') {
-      bodyHtml = renderHqTab();
     } else if (OFFICE_STATE.tab === 'drafts') {
       bodyHtml = renderDraftsTab();
     } else if (OFFICE_STATE.tab === 'approved') {
       bodyHtml = renderApprovedTab();
-    } else if (OFFICE_STATE.tab === 'team') {
-      bodyHtml = renderTeamTab();
-    } else if (OFFICE_STATE.tab === 'chat') {
-      bodyHtml = renderChatTab();
     } else {
       bodyHtml = renderSummaryTab();
     }
@@ -1323,13 +1127,17 @@
     return `
       <div class="topbar" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
         <div>
-          <h1>${isOwner() ? 'ملخص يومك والموافقات والفريق' : 'ملخص يومك والمتابعة التشغيلية'}</h1>
+          <h1>${isOwner() ? 'ملخص يومك والموافقات' : 'ملخص يومك والمتابعة التشغيلية'}</h1>
           <div class="sub">${isOwner()
-            ? 'متابعة الحالات الحقيقية بالأولوية، ومراجعة المسودات قبل الاعتماد، وقوالب مسؤوليات الفريق الـ١٧.'
+            ? 'شغل النهاردة من بيانات حقيقية، ومراجعة مسودات المتابعة قبل الاعتماد — بدون موظفين وهميين. وفكرة فهمي التسويقية اليومية بتتحضر ببحث على بيانات النظام.'
             : 'متابعة الحالات التشغيلية اليومية ومسودات التنفيذ المسموحة بدون أي بيانات مالية.'}</div>
         </div>
         ${isOwner() ? `
           <div class="of-toolbar">
+            <button type="button" class="btn sm" id="of-fahmy-btn" onclick="officeOpenFahmyModal()" title="فهمي بتاع التسويق — فكرة واحدة كل يوم من بيانات النظام الحقيقية" style="position:relative">
+              🔔 فهمي — بتاع التسويق
+              <span id="of-fahmy-dot" style="display:${OFFICE_STATE.fahmy.unread > 0 ? 'inline-block' : 'none'};position:absolute;top:-4px;inset-inline-end:-4px;width:11px;height:11px;border-radius:50%;background:#e11d48;border:2px solid #fff"></span>
+            </button>
             <button type="button" class="btn primary sm" id="of-daily-cycle-btn" ${cycling ? 'disabled aria-busy="true"' : ''} onclick="officeRunDailyCycle()">
               ${cycling ? 'جاري تشغيل دورة اليوم...' : '⚡ فحص اليوم وتحضير مسودات المتابعة'}
             </button>
@@ -1342,11 +1150,16 @@
                 <button type="button" class="btn ghost sm" id="of-audit-log-btn" onclick="officeShowAuditLog()">
                   سجل القرارات والمراجعات
                 </button>
+                <button type="button" class="btn ghost sm" id="of-security-check-btn" onclick="officeSecurityCheckModal()">
+                  🛡 فحص الأمان الذكي (٧ خطوات)
+                </button>
               </div>
             </details>
           </div>
         ` : ''}
       </div>
+
+      ${isOwner() ? await officeTodayBoardHtml() : ''}
 
       <div class="of-tabs" role="tablist" aria-label="أقسام المكتب والمتابعة" onkeydown="officeTabsKeydown(event)">
         <button type="button" role="tab" id="of-tab-summary" class="of-tab" aria-selected="${OFFICE_STATE.tab === 'summary'}" tabindex="${OFFICE_STATE.tab === 'summary' ? '0' : '-1'}" onclick="officeSwitchTab('summary')">
@@ -1354,9 +1167,6 @@
           <span class="of-tab-cnt">${OFFICE_STATE.cases.length}</span>
         </button>
         <span class="of-tabs-divider" aria-hidden="true"></span>
-        <button type="button" role="tab" id="of-tab-hq" class="of-tab of-tab-sec" aria-selected="${OFFICE_STATE.tab === 'hq'}" tabindex="${OFFICE_STATE.tab === 'hq' ? '0' : '-1'}" onclick="officeSwitchTab('hq')">
-          <span>مكتب التشغيل</span>
-        </button>
         <button type="button" role="tab" id="of-tab-drafts" class="of-tab" aria-selected="${OFFICE_STATE.tab === 'drafts'}" tabindex="${OFFICE_STATE.tab === 'drafts' ? '0' : '-1'}" onclick="officeSwitchTab('drafts')">
           <span>${isOwner() ? 'المسودات' : 'مسودات المتابعة'}</span>
           <span class="of-tab-cnt">${reviewCount}</span>
@@ -1365,13 +1175,7 @@
           <span>النتائج المعتمدة</span>
           <span class="of-tab-cnt">${OFFICE_STATE.jobs.filter(j => j.status === 'approved').length || ''}</span>
         </button>
-        <button type="button" role="tab" id="of-tab-team" class="of-tab of-tab-sec" aria-selected="${OFFICE_STATE.tab === 'team'}" tabindex="${OFFICE_STATE.tab === 'team' ? '0' : '-1'}" onclick="officeSwitchTab('team')">
-          <span>الأدوار</span>
-        </button>
-        <button type="button" role="tab" id="of-tab-chat" class="of-tab" aria-selected="${OFFICE_STATE.tab === 'chat'}" tabindex="${OFFICE_STATE.tab === 'chat' ? '0' : '-1'}" onclick="officeSwitchTab('chat')">
-          <span>💬 شات الفريق</span>
-          <span class="of-tab-cnt">${OFFICE_STATE.chat.pending || ''}</span>
-        </button>
+        <span class="of-tabs-divider" aria-hidden="true"></span>
       </div>
 
       <div id="of-tabpanel" role="tabpanel" aria-labelledby="of-tab-${esc(OFFICE_STATE.tab)}" style="margin-top:14px">
@@ -1397,7 +1201,7 @@
   };
 
   window.officeTabsKeydown = function (event) {
-    const order = ['summary', 'hq', 'drafts', 'team', 'chat'];
+    const order = ['summary', 'drafts'];
     const idx = order.indexOf(OFFICE_STATE.tab);
     if (idx === -1) return;
     const rtl = document.documentElement.dir !== 'ltr';
@@ -1627,390 +1431,6 @@
   };
   const CHAT_STATUS_AR = { pending: 'بانتظار قرارك', approved: 'تمت الموافقة ✓', rejected: 'مرفوض ✗' };
 
-  function renderChatTab() {
-    const c = OFFICE_STATE.chat;
-    if (!c.loaded) {
-      window.officeLoadChat();
-      return `<div class="of-loading" role="status">جاري تحميل شات الفريق...</div>`;
-    }
-    const rows = c.messages.map((m) => {
-      const isOwnerMsg = m.sender_role === 'owner';
-      const reqBadge = m.request_kind
-        ? `<span class="of-pill test">طلب: ${esc(CHAT_KIND_AR[m.request_kind] || m.request_kind)} · ${CHAT_STATUS_AR[m.request_status] || ''}</span>`
-        : '';
-      const decided = m.request_kind && m.request_status !== 'pending'
-        ? `<small style="color:var(--muted)">${CHAT_STATUS_AR[m.request_status] || ''}${m.job_id ? ' · ' + esc(String(m.job_id).slice(0, 8)) + '…' : ''}${m.decision_note ? ' — ' + esc(m.decision_note) : ''}</small>`
-        : '';
-      const decide = isOwner() && m.request_kind && m.request_status === 'pending'
-        ? `<div style="margin-top:8px;padding:10px 12px;border:1px solid #bfdfc2;border-inline-start:4px solid #1a7f37;border-radius:12px;background:#f7fbf7">
-             <strong style="color:#14532d;font-size:13px;display:block;margin-bottom:8px">⬅ القرار المطلوب منك:</strong>
-             <div style="display:flex;gap:8px;flex-wrap:wrap">
-               <button type="button" class="btn primary sm" onclick="officeChatDecide(${Number(m.id)}, 'approve')">✅ اعتماد — المسودة تتحضر للمراجعة</button>
-               <button type="button" class="btn danger sm" onclick="officeChatDecide(${Number(m.id)}, 'reject')">✗ مرفوض</button>
-             </div>
-           </div>`
-        : '';
-      return `<div class="of-chat-msg ${isOwnerMsg ? 'of-chat-owner' : ''}">
-        <small style="color:var(--muted)"><strong>${esc(m.sender_name)}</strong> · ${esc(String(m.created_at || '').slice(0, 16))}</small>
-        <p style="margin:6px 0 4px">${esc(m.body)}</p>
-        ${reqBadge}${decided}${decide}
-      </div>`;
-    }).join('') || `<p style="font-size:12px;color:var(--muted)">لسه مفيش رسائل — ابدأ المحادثة 👋</p>`;
-
-    const requestComposer = isOwner() ? '' : `
-          <div class="fld">
-            <label>نوع الطلب (اختياري — بيوصلك قرار المالكة هنا)</label>
-            <select id="of-chat-kind" onchange="officeChatKindChanged()">
-              <option value="">رسالة عادية بدون طلب</option>
-              <option value="content_draft">🤖 مسودة بوست (تتولد بالـ AI)</option>
-              <option value="community_followup_draft">🤖 متابعة مجتمع (تتولد بالـ AI)</option>
-              <option value="visual_reel_brief">🤖 بريف ريلز (تتولد بالـ AI)</option>
-              <option value="seo_readiness_check">🤖 فحص SEO (تتولد بالـ AI)</option>
-              <option value="landing_page_check">🤖 فحص صفحة الهبوط (تتولد بالـ AI)</option>
-              <option value="style_page_copy_draft">🤖 وصف صفحة موديل — تنفيذ حقيقي بعد موافقتها</option>
-              <option value="collection_copy_draft">🤖 وصف مجموعة المتجر — تنفيذ حقيقي بعد موافقتها</option>
-              <option value="delivery_promise_draft">📅 موعد تسليم طلب — تنفيذ حقيقي بعد موافقتها (محلي)</option>
-            </select>
-            <div id="of-chat-req-fields"></div>
-          </div>`;
-
-    return `
-      <div class="of-sec-head">
-        <h2>شات الفريق</h2>
-        <p class="of-muted">رسائل وطلبات بينك وبين الفريق — التنسيق فقط، بدون أرقام مالية أو بيانات حساسة.</p>
-      </div>
-      <div class="of-chat-list">${rows}</div>
-      <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
-        ${requestComposer}
-        <div class="fld">
-          <label>رسالتك</label>
-          <textarea id="of-chat-body" maxlength="1000" rows="2" placeholder="اكتبي رسالتك هنا..."></textarea>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button type="button" class="btn primary sm" onclick="officeChatSend()">إرسال</button>
-          <button type="button" class="btn sm" onclick="officeLoadChat()">🔄 تحديث</button>
-        </div>
-      </div>`;
-  }
-
-  window.officeLoadChat = async function () {
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    try {
-      const res = await officeApi('/chat', {}, gen, uid);
-      if (!isCurrentSession(gen, uid)) return;
-      OFFICE_STATE.chat = {
-        loaded: true,
-        messages: Array.isArray(res.messages) ? res.messages : [],
-        pending: Number(res.pending_count) || 0,
-      };
-      if (typeof render === 'function') render();
-    } catch (err) {
-      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر تحميل الشات');
-    }
-  };
-
-  window.officeChatKindChanged = function () {
-    const holder = document.getElementById('of-chat-req-fields');
-    if (!holder) return;
-    const kindSel = document.getElementById('of-chat-kind');
-    const kind = kindSel ? kindSel.value : '';
-    if (!kind) { holder.innerHTML = ''; return; }
-    const needChannel = kind === 'content_draft' || kind === 'community_followup_draft';
-    const isPromise = kind === 'delivery_promise_draft';
-    const isCollection = kind === 'collection_copy_draft';
-    const idLabel = isPromise ? 'رقم الطلب (الكود)' : (isCollection ? '' : 'معرّف الموديل');
-    const idPlaceholder = isPromise ? 'مثال: MAVI-1024' : 'مثال: DR-04';
-    const collectionField = isCollection ? `
-      <label style="font-size:12px;margin-top:6px">المجموعة</label>
-      <select id="of-chat-section" style="width:100%;max-width:220px">
-        <option value="all">الكل — المجموعة الكاملة</option>
-        <option value="summer">الصيفي</option>
-        <option value="winter">الشتوي</option>
-        <option value="trend">المجموعة المميزة</option>
-        <option value="offers">العروض</option>
-      </select>` : '';
-    holder.innerHTML = collectionField + (isCollection ? '' : `
-      <label style="font-size:12px;margin-top:6px">${idLabel}</label>
-      <input id="of-chat-product" maxlength="40" placeholder="${idPlaceholder}" style="width:100%;max-width:220px">
-      ${needChannel ? `<label style="font-size:12px;margin-top:6px">القناة</label>
-      <select id="of-chat-channel" style="width:100%;max-width:220px">
-        <option value="instagram">إنستجرام</option>
-        <option value="facebook">فيسبوك</option>
-      </select>` : ''}
-    `);
-  };
-
-  window.officeChatSend = async function () {
-    if (OFFICE_INFLIGHT.has('chat_send')) return;
-    const bodyEl = document.getElementById('of-chat-body');
-    const text = bodyEl ? String(bodyEl.value || '') : '';
-    if (!text.trim()) { toast('اكتبي رسالة الأول'); return; }
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    OFFICE_INFLIGHT.add('chat_send');
-    let authEnded = false;
-    try {
-      const kindSel = document.getElementById('of-chat-kind');
-      const kind = kindSel && kindSel.value ? kindSel.value : '';
-      const payload = { body: text, request_kind: kind, request_payload: '' };
-      if (kind) {
-        const pidEl = document.getElementById('of-chat-product');
-        const chEl = document.getElementById('of-chat-channel');
-        const pid = pidEl ? pidEl.value.trim().toUpperCase() : '';
-        if (kind === 'collection_copy_draft') {
-          const sel = document.getElementById('of-chat-section');
-          payload.request_payload = { section: sel && sel.value ? sel.value : 'all' };
-        } else if (kind === 'style_page_copy_draft') {
-          payload.request_payload = { style_id: pid };
-        } else if (kind === 'delivery_promise_draft') {
-          payload.request_payload = { order_code: pid };
-        } else {
-          payload.request_payload = ['content_draft', 'community_followup_draft'].includes(kind)
-            ? { product_id: pid, channel: chEl ? chEl.value : 'instagram' }
-            : { product_id: pid };
-        }
-      }
-      await officeApi('/chat', { method: 'POST', body: payload }, gen, uid);
-      if (isCurrentSession(gen, uid)) {
-        if (bodyEl) bodyEl.value = '';
-        toast(kind ? 'اتبعت الطلب — بانتظار قرار المالكة ✅' : 'اتبعتت رسالتك ✅');
-      }
-    } catch (err) {
-      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
-      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر الإرسال');
-    } finally {
-      OFFICE_INFLIGHT.delete('chat_send');
-      if (!authEnded) {
-        const hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid }).then(() => true).catch(() => false);
-        await rerenderAfterLockRelease(gen, uid, hasFresh);
-      }
-    }
-  };
-
-  window.officeChatDecide = async function (id, decision) {
-    if (!isOwner() || OFFICE_INFLIGHT.has('chat_decide')) return;
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    OFFICE_INFLIGHT.add('chat_decide');
-    let hasFresh = false;
-    let authEnded = false;
-    try {
-      await officeApi(`/chat/requests/${id}/decision`, {
-        method: 'POST',
-        body: { decision, note: '' },
-      }, gen, uid);
-      hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
-      if (isCurrentSession(gen, uid)) {
-        toast(decision === 'approve' ? 'تمت الموافقة — المهمة اتبعتت للطابور ✅' : 'تم رفض الطلب');
-      }
-    } catch (err) {
-      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
-      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر تنفيذ القرار');
-    } finally {
-      OFFICE_INFLIGHT.delete('chat_decide');
-      if (!authEnded) await rerenderAfterLockRelease(gen, uid, hasFresh);
-    }
-  };
-
-  const AI_PROVIDER_ERROR_AR = {
-    openrouter_disabled: 'ربط الذكاء الاصطناعي غير مفعّل على السيرفر',
-    openrouter_disabled_in_staging: 'وضع التدريج يمنع أي اتصال خارجي',
-    missing_or_invalid_server_key: 'مفتاح OpenRouter غير مضاف أو غير صالح في إعدادات السيرفر',
-    only_free_model_ids_are_allowed: 'الموديل المختار ليس مجانيًا — مسموح النماذج المجانية فقط',
-    provider_auth_failed: 'مفتاح OpenRouter مرفوض — راجعي المفتاح في إعدادات السيرفر',
-    provider_credit_or_quota_required: 'الموديل المطلوب غير مجاني — لازم موديل ينتهي بـ :free',
-    provider_access_denied: 'المزود رفض الوصول لهذا الموديل',
-    free_model_unavailable: 'الموديل المجاني غير متاح حاليًا — اختاري موديل :free آخر',
-    provider_rate_limited_no_automatic_retry: 'زحمة مؤقتة على الموديل المجاني ده — الدفعة الجاية هتختار موديل مختلف تلقائيًا؛ جربي بعد ٥–١٠ دقايق أو ثبّتي موديل من القايمة',
-    provider_free_daily_cap: 'الحد اليومي للنماذج المجانية خلص على حسابك كلو في OpenRouter (مش موديل معين!) — بينعده تلقائي بعد منتصف الليل بتوقيت UTC (٢–٣ صباحًا بتوقيتنا). كل ضغطة تجربة بتخصم من نفس الرصيد اليومي',
-    provider_connection_failed_no_automatic_retry: 'تعذر الاتصال بـ OpenRouter — بدون إعادة محاولة تلقائية',
-    unexpected_reported_cost_stop_and_check_dashboard: 'تحذير: ظهرت تكلفة غير صفرية! راجعي لوحة OpenRouter فورًا',
-    ai_provider_kind_not_supported: 'هذا النوع لا يدعم التوليد بالذكاء الاصطناعي — مسودة AI للتسويق فقط',
-    product_not_found: 'الموديل غير موجود في الكتالوج',
-    invalid_or_incomplete_draft_response: 'الموديل رجّع رد مش قابل للتحليل — جربي مرة تانية، ولو تكرر ثبّتي موديل أقوى من ⚙ الإعدادات بدل التلقائي',
-    provider_reply_truncated: 'الرد اتنصّف من الموديل (حد التوكنات) — جربي مرة تانية، ولو تكررت اختاري موديل مجاني أخف',
-    invalid_provider_response: 'رد غير صالح من المزود — حاولي مرة أخرى لاحقًا',
-    provider_response_redacted: 'تم حجب رد المزود لأمان المفاتيح — حاولي مرة أخرى',
-    subject_not_active: 'تغيّرت بيانات الموديل أثناء التوليد — حدّثي المسودة وجرّبي من جديد',
-  };
-
-  window.officeRunAiStep = async function () {
-    if (!isOwner() || OFFICE_INFLIGHT.has('worker_step')) return;
-    const btn = document.getElementById('of-ai-step-btn');
-    const jobId = btn ? btn.getAttribute('data-ai-step-job') : '';
-    if (!jobId) { toast('لا توجد مسودة تسويقية في الطابور للتوليد بالذكاء الاصطناعي'); return; }
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    OFFICE_INFLIGHT.add('worker_step');
-    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-    const stepBtn = document.getElementById('of-fixture-step-btn');
-    if (stepBtn) { stepBtn.disabled = true; }
-    let hasFresh = false;
-    let authEnded = false;
-    try {
-      const res = await officeApi('/worker/step', {
-        method: 'POST',
-        body: { provider: 'openrouter', job_id: jobId },
-      }, gen, uid);
-      hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
-      if (isCurrentSession(gen, uid)) {
-        const s = res && res.step;
-        if (s && s.status === 'review') {
-          toast(`تم توليد المسودة بالذكاء الاصطناعي (${s.model_reported || 'نموذج مجاني'}) — بانتظار مراجعتك واعتمادك`);
-        } else if (s && s.status === 'idle') {
-          toast('المسودة لم تكن في الطابور — حدّثي الصفحة');
-        } else {
-          const code = s && s.error_code;
-          toast('فشل التوليد: ' + (AI_PROVIDER_ERROR_AR[code] || code || 'خطأ غير معروف'));
-        }
-      }
-    } catch (err) {
-      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
-      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر التوليد بالذكاء الاصطناعي');
-    } finally {
-      OFFICE_INFLIGHT.delete('worker_step');
-      if (!authEnded) {
-        await rerenderAfterLockRelease(gen, uid, hasFresh);
-      }
-    }
-  };
-
-  window.officeRunAiBatch = async function () {
-    if (!isOwner() || OFFICE_INFLIGHT.has('worker_step')) return;
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    OFFICE_INFLIGHT.add('worker_step');
-    const btn = document.getElementById('of-ai-batch-btn');
-    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-    const stepBtn = document.getElementById('of-fixture-step-btn');
-    if (stepBtn) { stepBtn.disabled = true; }
-    let hasFresh = false;
-    let authEnded = false;
-    try {
-      const res = await officeApi('/worker/ai-batch', { method: 'POST', body: { max_steps: 10 } }, gen, uid);
-      hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
-      if (isCurrentSession(gen, uid)) {
-        const sum = res && res.summary;
-        if (!sum || (!sum.ai_succeeded && !sum.ai_fallback)) {
-          toast('مفيش مسودات تسويقية في الطابور للتوليد بالذكاء الاصطناعي');
-        } else if (sum.ai_fallback) {
-          toast('اتولد ' + sum.ai_succeeded + ' بالذكاء الاصطناعي و ' + sum.ai_fallback + ' اتحضرت محليًا كبديل صادق (الـ AI فشل عليها) — الكل بانتظار مراجعتك');
-        } else {
-          toast('تم توليد ' + sum.ai_succeeded + ' مسودة بالذكاء الاصطناعي — كلها بانتظار مراجعتك');
-        }
-      }
-    } catch (err) {
-      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
-      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر التوليد بالذكاء الاصطناعي');
-    } finally {
-      OFFICE_INFLIGHT.delete('worker_step');
-      if (!authEnded) {
-        await rerenderAfterLockRelease(gen, uid, hasFresh);
-      }
-    }
-  };
-
-  window.officeRegenerateAi = async function (jobId) {
-    if (!isOwner() || OFFICE_INFLIGHT.has('worker_step')) return;
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    OFFICE_INFLIGHT.add('worker_step');
-    document.querySelectorAll('[data-regen-job="' + jobId + '"]').forEach(b => { b.disabled = true; b.setAttribute('aria-busy', 'true'); });
-    let hasFresh = false;
-    let authEnded = false;
-    try {
-      const res = await officeApi('/jobs/' + encodeURIComponent(jobId) + '/regenerate-ai', { method: 'POST', body: {} }, gen, uid);
-      hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
-      if (isCurrentSession(gen, uid)) {
-        const r = res && res.step;
-        if (r && r.mode === 'ai') {
-          toast('تم إعادة التوليد بالذكاء الاصطناعي (' + (r.model_reported || 'نموذج مجاني') + ') — بانتظار مراجعتك');
-        } else if (r && r.mode === 'fixture_fallback') {
-          const code = r && r.error_code;
-          toast('الذكاء الاصطناعي فشل (' + (AI_PROVIDER_ERROR_AR[code] || code || 'خطأ') + ') — رجّعنا المسودة المحلية بدل ما تضيع');
-        } else {
-          const code = r && r.error_code;
-          toast('فشل التوليد: ' + (AI_PROVIDER_ERROR_AR[code] || code || 'خطأ غير معروف'));
-        }
-      }
-    } catch (err) {
-      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
-      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر إعادة التوليد');
-    } finally {
-      OFFICE_INFLIGHT.delete('worker_step');
-      if (!authEnded) {
-        await rerenderAfterLockRelease(gen, uid, hasFresh);
-      }
-    }
-  };
-
-  /* One-click output: copy the current draft text (review or approved) — the
-     actual deliverable the owner wants. Copying is local-only, never a send. */
-  window.officeCopyDraftText = async function (jobId) {
-    const j = OFFICE_STATE.jobs.find((x) => x.id === jobId);
-    const text = j && j.result && j.result.text;
-    if (!text) { toast('مفيش نص محفوظ للمسودة دي'); return; }
-    try {
-      await navigator.clipboard.writeText(text);
-      toast('📋 النص اتنسخ — جاهز تلصقيه في إنستجرام أو فيسبوك أو أي مكان');
-    } catch (_) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        toast('📋 النص اتنسخ — جاهز تلصقيه في إنستجرام أو فيسبوك');
-      } catch (_e) {
-        toast('انسخي النص يدويًا من الكارت — التحديد التلقائي مش متاح في المتصفح ده');
-      }
-    }
-  };
-
-  window.officeRunAiDemo = async function () {
-    if (!isOwner() || OFFICE_INFLIGHT.has('ai_demo')) return;
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    OFFICE_INFLIGHT.add('ai_demo');
-    const btn = $('of-ai-demo-btn');
-    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-    let hasFresh = false;
-    let authEnded = false;
-    try {
-      const res = await officeApi('/ai/demo-draft', { method: 'POST', body: {} }, gen, uid);
-      hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
-      if (isCurrentSession(gen, uid)) {
-        const r = res && res.result;
-        if (r && r.mode === 'ai') {
-          toast('✅ نجح التوليد بالذكاء الاصطناعي فعلًا — الموديل ' + (r.model || 'المجاني المختار') + ' — مسودة ' + (r.product_id || '') + ' في «بانتظار المراجعة»');
-        } else if (r && r.mode === 'fixture_fallback') {
-          const tried = r.model_attempted ? ' على الموديل [' + r.model_attempted + ']' : '';
-          const says = r.provider_says ? ' — المزوّد بيقول حرفيًا: «' + r.provider_says + '»' : '';
-          toast('🟡 الـ AI فشل' + tried + ' — ' + (AI_PROVIDER_ERROR_AR[r.ai_error] || r.ai_error || 'خطأ') + says + ' — المسودة اتحضرت محليًا كبديل');
-        } else {
-          const tried = r && r.model_attempted ? ' على الموديل [' + r.model_attempted + ']' : '';
-          const says2 = r && r.provider_says ? ' — المزوّد بيقول حرفيًا: «' + r.provider_says + '»' : '';
-          toast('❌ التجربة ما كملتش' + tried + ': ' + (AI_PROVIDER_ERROR_AR[r && r.ai_error] || (r && r.ai_error) || 'خطأ غير معروف') + says2);
-        }
-        if (window.officeRenderAiActivity) officeRenderAiActivity();
-      }
-    } catch (err) {
-      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
-      if (isCurrentSession(gen, uid)) toast('مسودة التجربة: ' + (err.message || 'تعذر التنفيذ'));
-    } finally {
-      OFFICE_INFLIGHT.delete('ai_demo');
-      if (!authEnded) {
-        await rerenderAfterLockRelease(gen, uid, hasFresh);
-      } else if (btn) {
-        btn.disabled = false; btn.removeAttribute('aria-busy');
-      }
-    }
-  };
-
   window.officeRunFixtureStep = async function () {
     if (!isOwner() || OFFICE_INFLIGHT.has('worker_step')) return;
     const gen = OFFICE_SESSION_GEN;
@@ -2066,28 +1486,6 @@
     }
   };
 
-  /* ---------- Office AI (OpenRouter free provider) — owner settings ---------- */
-  function officeAiStatusChip(orCfg) {
-    const s = orCfg.status || 'none';
-    const test = orCfg.last_test;
-    const testNote = test && test.ok
-      ? ` · اختبار الاتصال: ناجح (${esc(String(test.model || ''))})`
-      : (test && !test.ok ? ' · آخر اختبار: فشل' : '');
-    if (s === 'ready') {
-      return `<span class="of-pill ok" title="المزوّد المجاني مفعّل ويولّد المسودات التسويقية عند الضغط على زر الذكاء الاصطناعي">✨ الذكاء الاصطناعي: مفعّل (${esc(String(orCfg.model || 'openrouter/free'))})${testNote}</span>`
-        + `<button type="button" class="btn ghost sm" style="padding:2px 8px" onclick="officeOpenAiSettings()">⚙</button>`;
-    }
-    if (s === 'configured_not_tested' || s === 'missing_or_invalid_server_key') {
-      return `<span class="of-pill test" title="المفتاح محفوظ لكن الاتصال لم يُختبر بعد">✨ الذكاء الاصطناعي: محفوظ — اختبري الاتصال${testNote}</span>`
-        + `<button type="button" class="btn ghost sm" style="padding:2px 8px" onclick="officeOpenAiSettings()">⚙</button>`;
-    }
-    return `<span class="of-pill test" title="المسودات التسويقية تُحضَّر محليًا. فعّلي المزوّد المجاني من إعدادات الذكاء الاصطناعي">✨ الذكاء الاصطناعي: غير مفعّل</span>`
-      + `<button type="button" class="btn ghost sm" style="padding:2px 8px" onclick="officeOpenAiSettings()">⚙</button>`;
-  }
-
-  /* The general manager's report card: one place that shows everything the
-     agents prepared and turns the owner's single decision into action for the
-     whole team (bulk approve/reject; per-card decisions stay available). */
   function renderManagerCard() {
     const reviewJobs = OFFICE_STATE.jobs.filter(j => j.status === 'review' && j.result_hash);
     const queuedJobs = OFFICE_STATE.jobs.filter(j => j.status === 'queued');
@@ -2134,7 +1532,7 @@
       if (isCurrentSession(gen, uid)) {
         const failedNote = res.failed ? ` (${res.failed} محتاجة تحديث بيانات — شوف التنبيه في كروتها)` : '';
         toast(decision === 'approve'
-          ? `المدير نفّذ قرارك ✅ — اعتماد ${res.approved} مسودة${failedNote}. الخطوات التالية في الطابور ورامي أبلغ الفريق في الشات`
+          ? `المدير نفّذ قرارك ✅ — اعتماد ${res.approved} مسودة${failedNote}. الخطوات التالية اتحضرت في الطابور تلقائيًا`
           : `المدير نفّذ قرارك — رفض ${res.rejected} مسودة${failedNote} ورجعت لموظفيها`);
         if (typeof VIEW !== 'undefined' && (VIEW === 'office' || VIEW === 'dash')) {
           const hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
@@ -2152,180 +1550,6 @@
     }
   };
 
-  window.officeOpenAiSettings = function () {
-    if (!isOwner()) return;
-    const st = OFFICE_STATE.statusInfo || {};
-    const cfg = st.openrouter || {};
-    const test = cfg.last_test;
-    const content = `
-      <div class="inv-form-note">المزوّد مجاني بالكامل (نماذج :free فقط) ويُستخدم لمسودات التسويق المرتبطة بالموديلات العامة من الكتالوج — مسودات الطلبات والورش والعربون تبقى محلية من بيانات النظام لأنها بيانات عميلات ولا تُرسل لأي جهة خارجية. كل مسودة AI تظهر لكِ للمراجعة قبل أي استخدام.</div>
-      <label class="inv-field">مفتاح OpenRouter (يُحفظ في قاعدة البيانات ولا يظهر كاملًا بعد الحفظ)
-        <input id="of-ai-key" type="password" dir="ltr" maxlength="256" placeholder="${cfg.key_present ? '••••' + esc(String(cfg.key_tail || '')) + ' (اتركيه فارغًا للإبقاء)' : 'sk-or-v1-...'}">
-      </label>
-      <label class="inv-field">الموديل المجاني — «openrouter/free» معناها تلقائي: السيرفر يختار موديل مجاني متاح فعلًا
-        <input id="of-ai-model" type="text" dir="ltr" maxlength="120" list="of-ai-model-list" value="${esc(String(cfg.model || 'openrouter/free'))}">
-        <datalist id="of-ai-model-list"></datalist>
-        <small id="of-ai-models-note" style="color:var(--muted)">جاري تحميل قايمة الموديلات المجانية المتاحة...</small>
-      </label>
-      <label class="inv-field" style="display:flex;gap:8px;align-items:center"><input id="of-ai-enabled" type="checkbox" ${cfg.enabled ? 'checked' : ''}> تفعيل توليد المسودات التسويقية بالذكاء الاصطناعي</label>
-      <div class="inv-form-note" id="of-ai-test-result">${test ? (test.ok ? 'آخر اختبار: ✅ ناجح — الموديل ' + esc(String(test.model || '')) + ' (' + Number(test.latency_ms || 0) + 'ms)' : 'آخر اختبار: ❌ فشل — ' + esc(officeAiTestHint(test.error_code))) : (cfg.status === 'ready' ? 'المفتاح محفوظ ومفعّل — لم يُختبر الاتصال الحي بعد.' : 'غير مفعّل حاليًا.')}</div>
-      ${(() => {
-        const ali = st.alibaba || {};
-        const aliTest = ali.last_test;
-        return `<div style="border-top:1px dashed var(--line);margin-top:14px;padding-top:12px">
-          <b style="font-size:12.5px">طبقة احتياط: Alibaba Cloud — موديلات Qwen (تجربة مجانية محدودة)</b>
-          <div class="inv-form-note">كوتة مجانية مؤقتة لكل موديل (تقريبًا مليون توكن / ٩٠ يوم). بدون فيزا على الحساب مفيش أي فاتورة ممكنة — الكوتة تخلص والخدمة بتوقف لوحدها. عدّاد محلي بيقفل قبل النهاية. النظام بيستخدمها بس لو OpenRouter مش جاهز.</div>
-          <label class="inv-field">مفتاح DashScope (من حساب Alibaba Cloud — يُحفظ هنا ولا يظهر كاملًا)
-            <input id="of-ai2-key" type="password" dir="ltr" maxlength="160" placeholder="${ali.key_present ? '••••' + esc(String(ali.key_tail || '')) + ' (اتركيه فارغًا للإبقاء)' : 'sk-...'}">
-          </label>
-          <label class="inv-field">موديل Qwen (الكوتة لكل موديل منفصل — مثل qwen-plus أو qwen3-235b-a22b)
-            <input id="of-ai2-model" type="text" dir="ltr" maxlength="60" value="${esc(String(ali.model || 'qwen-plus'))}">
-          </label>
-          <label class="inv-field" style="display:flex;gap:8px;align-items:center"><input id="of-ai2-enabled" type="checkbox" ${ali.enabled ? 'checked' : ''}> تفعيل طبقة Alibaba كاحتياط عند تعذر OpenRouter</label>
-          <div class="inv-form-note" id="of-ai2-test-result">${aliTest ? (aliTest.ok ? 'آخر اختبار: ✅ ناجح — ' + esc(String(aliTest.model || '')) + ' (' + Number(aliTest.latency_ms || 0) + 'ms)' : 'آخر اختبار: ❌ ' + esc(officeAiTestHint(aliTest.error_code))) : (ali.status === 'ready' ? 'المفتاح محفوظ — لم يُختبر بعد.' : 'غير مفعّل.')} ${Number.isFinite(ali.tokens_remaining) ? '· المتبقي في الحارس: ' + Number(ali.tokens_remaining).toLocaleString('en') + ' توكن' : ''}</div>
-        </div>`;
-      })()}`;
-    showInventoryModal('إعدادات الذكاء الاصطناعي (المالكة)', 'مفتاح OpenRouter من حسابك المجاني — الاستخدام للنماذج المجانية فقط بدون أي صرف.', content + '<div id="of-ai-activity"></div>',
-      `<button class="btn sm" id="of-ai-test-btn" onclick="officeTestAi()">🔌 اختبر OpenRouter</button>
-       <button class="btn sm" id="of-ai2-test-btn" onclick="officeTestAi2()">🔌 اختبر Alibaba</button>
-       <button class="btn primary" id="of-ai-save-btn" onclick="officeSaveAiConfig()">💾 حفظ وتفعيل</button>`);
-    officeLoadAiModels();
-    officeRenderAiActivity();
-  };
-
-  /* Real provider activity (persisted on the drafts — no memory-only claims):
-     what actually succeeded, what fell back locally and WHY. */
-  window.officeRenderAiActivity = async function () {
-    const holder = document.getElementById('of-ai-activity');
-    if (!holder) return;
-    const gen = OFFICE_SESSION_GEN;
-    const uid = currentUserId();
-    try {
-      const r = await officeApi('/ai/config', {}, gen, uid);
-      if (!isCurrentSession(gen, uid)) return;
-      if (r && r.alibaba && OFFICE_STATE.statusInfo) OFFICE_STATE.statusInfo.alibaba = r.alibaba;
-      const act = r && r.activity;
-      if (!act) { holder.innerHTML = ''; return; }
-      const cfgS = (r && r.openrouter) || {};
-      const ready = cfgS.status === 'ready';
-      const zero = !act.last_24h.ai_ok && !act.last_24h.fallback && !act.last_24h.failed && !(act.recent || []).length;
-      const rows = (act.recent || []).map((a) => {
-        const mode = a.mode === 'ai' ? '✅ بالذكاء الاصطناعي' + (a.model ? ' — ' + esc(String(a.model)) : '') : a.mode === 'fixture_fallback' ? '🟡 محلي كبديل — الـ AI فشل' : '❌ فشل نهائي';
-        const kindAr = JOB_KIND_LABELS[a.kind] || a.kind;
-        const detail = (a.ai_error ? ' — ' + esc(String(a.ai_error)) : '')
-          + (a.model_attempted ? ' [' + esc(String(a.model_attempted)) + ']' : '')
-          + (a.provider_says ? ' («' + esc(String(a.provider_says)) + '»)' : '');
-        return '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line)"><span>' + esc(kindAr) + '</span><span>' + mode + detail + '</span></div>';
-      }).join('');
-      holder.innerHTML = '<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><b style="font-size:12px">نشاط المولّد الفعلي (آخر ٢٤ ساعة):</b>'
-        + '<div style="font-size:12px;margin-top:4px">' + (ready
-          ? '<span style="color:#1a7f37">✅ المولّد جاهز فعلًا</span>' + (cfgS.model ? ' — الموديل: <bdi dir="ltr">' + esc(String(cfgS.model)) + '</bdi>' : '') + (cfgS.last_test && cfgS.last_test.ok ? ' · آخر اختبار اتصال: ناجح (' + Number(cfgS.last_test.latency_ms || 0) + 'ms)' : '')
-          : '⚠️ المولّد مش جاهز — ' + esc(officeAiTestHint(cfgS.status))) + '</div>'
-        + '<div style="font-size:12px;color:var(--muted);margin-top:4px">' + act.last_24h.ai_ok + ' نجح بالذكاء الاصطناعي · ' + act.last_24h.fallback + ' اتحضر محليًا كبديل · ' + act.last_24h.failed + ' فشل نهائي</div>'
-        + (zero ? '<div style="font-size:12px;color:var(--muted);margin-top:6px">الصفر ده صادق: لسه مفيش أي محاولة توليد فعلية. أنواع التخطيط المالي (زي إعداد الحملة الإعلانية) محلية بالتصميم ومش بتتفتح للـ AI أصلًا. للتجربة الفعلية دلوقتي: دوسي «🧪 جرّبي الـ AI الآن بمسودة حقيقية» من شريط أدوات المكتب — هتعمل مسودة لموديل حقيقي من المتجر، تحاول توليدها فورًا، وتقول لكِ بالصدق: نجحت بالموديل كذا، أو فشلت بالكود كذا.</div>' : '')
-        + (rows || '<div style="color:var(--muted);font-size:12px;margin-top:6px">لسه مفيش محاولات مولّد مسجلة.</div>')
-        + '</div>';
-    } catch (err) {
-      if (isCurrentSession(gen, uid)) holder.innerHTML = '<div style="color:var(--muted);font-size:12px;margin-top:8px">تعذر تحميل نشاط المولّد — ' + esc(String(err.message || '')) + '</div>';
-    }
-  };
-
-  function officeAiTestHint(code) {
-    const hints = {
-      provider_auth_failed: 'المفتاح غير مقبول من OpenRouter — راجعي المفتاح من حسابك وإنسخيه من جديد',
-      provider_credit_or_quota_required: 'OpenRouter رفض لأن الحساب بلا رصيد/سقف — الشغل هنا مجاني فقط، اختاري موديل :free',
-      free_model_unavailable: 'الموديل المختار مش متاح دلوقتي — الدفعة الجاية هتختار بديل تلقائيًا؛ أو اختاري موديل من القايمة بنفسك',
-      provider_rate_limited_no_automatic_retry: 'زحمة مؤقتة على الموديل المجاني — جربي بعد ٥–١٠ دقايق أو اختاري موديل تاني من القايمة',
-      provider_free_daily_cap: 'الحد اليومي للنماذج المجانية خلص على حسابك كلو — بينعده تلقائي بعد منتصف الليل UTC (٢–٣ صباحًا بتوقيتنا)',
-      provider_access_denied: 'OpenRouter رفض الوصول — راجعي إعدادات حسابك (privacy/limits)',
-      invalid_or_incomplete_draft_response: 'الموديل رجّع رد مش قابل للتحليل — جربي تاني، ولو تكرر ثبّتي موديل أقوى من القايمة بدل التلقائي',
-      provider_reply_truncated: 'الرد اتنصّف من الموديل (حد التوكنات) — جربي مرة تانية أو موديل أخف',
-      openrouter_disabled: 'التفعيل مقفول — فعّلي «توليد المسودات» واحفظي الأول',
-      missing_or_invalid_server_key: 'مفيش مفتاح محفوظ أو المفتاح بشكل غلط — الصقي المفتاح كامل',
-      only_free_model_ids_are_allowed: 'الموديلات المدفوعة غير مسموحة — النماذج المجانية (:free) فقط',
-    };
-    return `${code || 'تعذر الاتصال'} — ${hints[code] || 'جربي مرة تانية، ولو فضلت المشكلة جربي موديل مجاني تاني من القايمة'}`;
-  }
-
-  window.officeTestAi2 = async function () {
-    const btn = $('of-ai2-test-btn');
-    const out = $('of-ai2-test-result');
-    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-    const gen = OFFICE_SESSION_GEN, uid = currentUserId();
-    try {
-      const res = await officeApi('/ai/alibaba/test', { method: 'POST', body: {} }, gen, uid);
-      if (out) out.textContent = res.ok
-        ? `اختبار Alibaba: ✅ ناجح — الموديل ${res.model || ''} (${Number(res.latency_ms || 0)}ms)`
-        : `اختبار Alibaba: ❌ ${officeAiTestHint(res.error_code)}`;
-    } catch (err) {
-      if (out) out.textContent = 'اختبار Alibaba: ❌ ' + (err.message || 'تعذر الاتصال');
-    } finally {
-      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
-    }
-  };
-
-  window.officeLoadAiModels = async function () {
-    const list = document.getElementById('of-ai-model-list');
-    const note = document.getElementById('of-ai-models-note');
-    if (!list) return;
-    const gen = OFFICE_SESSION_GEN, uid = currentUserId();
-    try {
-      const res = await officeApi('/ai/models', { method: 'GET' }, gen, uid);
-      const models = Array.isArray(res && res.models) ? res.models : [];
-      if (!isCurrentSession(gen, uid)) return;
-      list.innerHTML = models.map(m => `<option value="${esc(m)}"></option>`).join('');
-      if (note) note.textContent = models.length
-        ? `متاح دلوقتي ${models.length} موديل مجاني — اختاري من القايمة تحت خانة الموديل أو سيبيه openrouter/free للتلقائي`
-        : 'معرفتش تجيب قايمة الموديلات دلوقتي — اكتبي الموديل يدوي (مثلًا meta-llama/llama-3.3-70b-instruct:free) أو استخدمي التلقائي openrouter/free';
-    } catch (_) { /* models list is best-effort */ }
-  };
-
-  window.officeSaveAiConfig = async function () {
-    const btn = $('of-ai-save-btn');
-    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-    const gen = OFFICE_SESSION_GEN, uid = currentUserId();
-    try {
-      const body = {
-        api_key: ($('of-ai-key') || {}).value || '',
-        model: ($('of-ai-model') || {}).value || 'openrouter/free',
-        enabled: !!($('of-ai-enabled') || {}).checked,
-      };
-      const res = await officeApi('/ai/config', { method: 'POST', body }, gen, uid);
-      let alibabaSummary = null;
-      const key2 = ($('of-ai2-key') || {}).value;
-      const model2 = ($('of-ai2-model') || {}).value;
-      const enabled2 = !!($('of-ai2-enabled') || {}).checked;
-      if (key2 !== undefined && key2 !== null && (key2 !== '' || model2)) {
-        const res2 = await officeApi('/ai/alibaba/config', { method: 'POST', body: { api_key: key2 || '', model: model2 || 'qwen-plus', enabled: enabled2, region: 'intl' } }, gen, uid);
-        alibabaSummary = res2 && res2.alibaba;
-      }
-      OFFICE_STATE.statusInfo = Object.assign({}, OFFICE_STATE.statusInfo, { openrouter: res.openrouter, ...(alibabaSummary ? { alibaba: alibabaSummary } : {}) });
-      toast('تم حفظ إعدادات الذكاء الاصطناعي ✅ — اختبري الاتصال للتأكد');
-      closeModal(); await render();
-    } catch (err) {
-      toast(err.message || 'تعذر حفظ الإعدادات');
-      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
-    }
-  };
-
-  window.officeTestAi = async function () {
-    const btn = $('of-ai-test-btn');
-    const out = $('of-ai-test-result');
-    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
-    const gen = OFFICE_SESSION_GEN, uid = currentUserId();
-    try {
-      const res = await officeApi('/ai/test', { method: 'POST', body: {} }, gen, uid);
-      const says = res && res.provider_says ? ' — المزوّد بيقول حرفيًا: «' + res.provider_says + '»' : '';
-      if (out) out.textContent = res.ok
-        ? `الاختبار الحي: ✅ الاتصال ناجح — الموديل ${res.model || ''} (${Number(res.latency_ms || 0)}ms). الذكاء الاصطناعي شغّال فعلًا.`
-        : `الاختبار الحي: ❌ ${officeAiTestHint(res.error_code)}${says}`;
-      if (isCurrentSession(gen, uid)) await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
-    } catch (err) {
-      if (out) out.textContent = 'الاختبار الحي: ❌ ' + (err.message || 'تعذر الاتصال');
-    } finally {
-      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
-    }
-  };
 
   window.officeDeleteDecidedJob = async function (jobId) {
     if (!isOwner() || !jobId) return;
@@ -3274,7 +2498,7 @@
           </div>
           <label class="of-field" for="of-desk-kind">نوع المسودة
             <select id="of-desk-kind" onchange="officeSetDeskField('deskKind', this.value); rerenderDeskModal()">
-              ${kinds.map(k => `<option value="${esc(k.kind)}" ${selKind && selKind.kind === k.kind ? 'selected' : ''}>${esc(k.label || JOB_KIND_LABELS[k.kind] || k.kind)}</option>`).join('')}
+              ${kinds.filter(k => !MARKETING_KINDS.has(k.kind)).map(k => `<option value="${esc(k.kind)}" ${selKind && selKind.kind === k.kind ? 'selected' : ''}>${esc(k.label || JOB_KIND_LABELS[k.kind] || k.kind)}</option>`).join('')}
             </select>
           </label>
           ${renderDeskFormFields()}
@@ -3330,7 +2554,7 @@
         jobs: Array.isArray(data.jobs) ? data.jobs : [],
         allowedKinds: Array.isArray(data.allowed_kinds) ? data.allowed_kinds : [],
         targets: data.targets || { orders: [], styles: [], custom_requests: [] },
-        deskKind: (Array.isArray(data.allowed_kinds) && data.allowed_kinds.length) ? data.allowed_kinds[0].kind : '',
+        deskKind: (Array.isArray(data.allowed_kinds) ? data.allowed_kinds.map(k => k.kind).find(k => !MARKETING_KINDS.has(k.kind)) : '') || '',
         deskOrderCode: (data.targets && data.targets.orders && data.targets.orders[0]) ? data.targets.orders[0].code : '',
         deskStyleId: (data.targets && data.targets.styles && data.targets.styles[0]) ? data.targets.styles[0].id : '',
         deskCustomId: (data.targets && data.targets.custom_requests && data.targets.custom_requests[0]) ? String(data.targets.custom_requests[0].id) : '',
@@ -3717,6 +2941,840 @@
         await rerenderAfterLockRelease(gen, uid, hasFresh);
       }
     }
+  };
+
+  /* ---------- فهمي بتاع التسويق — daily idea modal (owner) ---------- */
+  window.officeRefreshFahmyBadge = async function () {
+    if (!isOwner()) return;
+    try {
+      const data = await officeApi('/fahmy/today');
+      OFFICE_STATE.fahmy = { unread: data && data.unread ? 1 : 0, loadedOnce: true };
+      const dot = document.getElementById('of-fahmy-dot');
+      if (dot) dot.style.display = OFFICE_STATE.fahmy.unread > 0 ? 'inline-block' : 'none';
+    } catch (_) { /* badge is best-effort — never break the office view */ }
+  };
+
+  const FAHMY_PLAN_AR = { design: 'يوم تصميم فستان جديد', channel: 'يوم حملة تسويق على قناة واحدة', content: 'يوم بوست أو ريل جديد', market: 'يوم قراءة السوق والمنافسين', ops: 'يوم تشغيل وعمليات', loyalty: 'يوم عناية وولاء العميلات' };
+  function officeFahmyIdeaHtml(idea, compact) {
+    const facts = idea && Array.isArray(idea.facts) ? idea.facts : [];
+    const steps = idea && Array.isArray(idea.steps) ? idea.steps : [];
+    const marks = idea && Array.isArray(idea.exec_marks) ? idea.exec_marks : [];
+    const execState = idea && idea.exec_state ? idea.exec_state : '';
+    const execDone = idea && Number.isInteger(idea.exec_done) ? idea.exec_done : marks.filter(Boolean).length;
+    const analysis = idea && typeof idea.analysis_ar === 'string' ? idea.analysis_ar.trim() : '';
+    const measure = idea && typeof idea.measure_ar === 'string' ? idea.measure_ar.trim() : '';
+    const planAr = idea && idea.plan_kind && FAHMY_PLAN_AR[idea.plan_kind] ? FAHMY_PLAN_AR[idea.plan_kind] : '';
+    const dayAr = officeArDate(idea.day ? idea.day + 'T09:00:00Z' : new Date().toISOString());
+    return `
+      <div style="border:1px solid #dbe4ef;border-radius:14px;padding:14px 16px;background:#f8fafc">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+          <strong style="font-size:15px;color:#172b4b">${esc(idea.title_ar)}</strong>
+          ${compact
+            ? `<span class="of-pill test">${esc(dayAr)}</span>`
+            : (idea.source === 'ai'
+              ? `<span class="of-pill ok" title="اتحضرت ببحث الذكاء الاصطناعي على بيانات النظام الحقيقية">🔎 بحث بالذكاء الاصطناعي — من بيانات النظام</span>`
+              : `<span class="of-pill test" title="اتحضرت محليًا من بيانات النظام الحقيقية">محلية — من بيانات النظام</span>`)}
+        </div>
+        ${compact ? '' : `<div style="font-size:11px;color:#8a93a3;margin-top:2px">${esc(dayAr)} — من بيانات النظام الحقيقية${planAr ? ' · خطة الفريق: ' + esc(planAr) : ''}</div>`}
+        ${!compact && analysis ? `
+        <div style="margin-top:10px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+          <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 تفكير المدير قبل الفكرة</div>
+          <div style="font-size:12.5px;line-height:1.8;color:#31517d;white-space:pre-wrap">${esc(analysis)}</div>
+        </div>` : ''}
+        <div style="margin-top:10px;white-space:pre-wrap;line-height:1.9;font-size:13.5px;color:#243b53">${esc(idea.body_ar)}</div>
+        ${facts.length ? `
+          <div style="margin-top:12px">
+            <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:6px">الأرقام من النظام:</div>
+            <div class="of-facts-grid">
+              ${facts.map(f => `<div class="of-fact-item"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}
+            </div>
+          </div>` : ''}
+        ${steps.length ? `
+          <div style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+              <div style="font-size:12px;font-weight:700;color:#41566e">${compact ? 'الخطوات بالترتيب:' : 'خطوات التنفيذ — علمي على كل خطوة تخلصيها:'}</div>
+              ${!compact ? `<span class="of-pill ${execState === 'done' ? 'ok' : 'test'}">${execDone} / ${steps.length} اتنفذت</span>` : ''}
+            </div>
+            <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#243b53">
+              ${steps.map((st, i) => (!compact && idea.day
+                ? `<li data-exec-step="${i}" onclick="officeFahmyToggleStep('${esc(idea.day)}', ${i})" style="cursor:pointer;user-select:none;${marks[i] ? 'text-decoration:line-through;color:#1a7f37;' : ''}"><span style="display:inline-block;width:18px;text-align:center;${marks[i] ? 'color:#1a7f37;font-weight:800;' : 'color:#8a93a3;'}">${marks[i] ? '☑' : '☐'}</span> ${esc(st)}</li>`
+                : `<li>${esc(st)}</li>`)).join('')}
+            </ol>
+            ${!compact && execState === 'done' ? `
+              <div style="margin-top:10px;border:2px solid #1a7f37;border-radius:12px;background:#f0faf1;padding:12px;text-align:center">
+                <span style="font-size:15px;font-weight:800;color:#14532d">✅ الفكرة دي اتنفذت بالكامل — مبروك! 🎉</span>
+              </div>` : ''}
+            ${!compact && execState === 'started' ? `
+              <div style="margin-top:8px"><button type="button" class="btn ghost sm" onclick="officeFahmyResetExec('${esc(idea.day)}')">↺ صفّري علامات التنفيذ</button></div>` : ''}
+            ${!compact && !execState ? `<div style="margin-top:6px;font-size:11.5px;color:#8a93a3">أول ما تأشري على أول خطوة، التنفيذ يبدأ يتحفظ تلقائيًا.</div>` : ''}
+          </div>` : ''}
+        ${!compact && measure ? `
+          <div style="margin-top:10px;background:#f0faf1;border:1px solid #d8ecd9;border-radius:11px;padding:10px 12px">
+            <div style="font-size:12px;font-weight:800;color:#14532d;margin-bottom:4px">📏 إزاي نعرف إن الفكرة نجحت</div>
+            <div style="font-size:12.5px;line-height:1.8;color:#1a5c2e;white-space:pre-wrap">${esc(measure)}</div>
+          </div>` : ''}
+        ${!compact && idea.post_ar ? (() => {
+          const post = String(idea.post_ar);
+          return `
+          <div style="margin-top:10px;background:#eef6fb;border:1px solid #cfe0f0;border-radius:11px;padding:10px 12px">
+            <div style="font-size:12px;font-weight:800;color:#23538d;margin-bottom:4px">📝 بوست النهاردة الجاهز للنشر — فهمي كتبهولك، انسخيه وانشريه بنفسك</div>
+            <div style="background:#fff;border:1px dashed #c9d6e5;border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.9;color:#243b53;white-space:pre-wrap" dir="auto">${esc(post)}</div>
+            <div class="of-actions" style="margin-top:9px">
+              <button type="button" class="btn primary sm" onclick='officeCopyFahmyPost(${jsAttr(post)})'>📋 انسخي البوست (الرابط بيتحط لوحده)</button>
+            </div>
+          </div>`;
+        })() : ''}
+      </div>`;
+  }
+
+  window.officeOpenFahmyModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيدوّر في بيانات النظام وبيجهز فكرة النهاردة... ممكن ياخد ثواني</div>`;
+    ovl.classList.add('on');
+    try {
+      const data = await officeApi('/fahmy/today');
+      const idea = data.idea;
+      const previous = Array.isArray(data.previous) ? data.previous : [];
+      const engineLine = idea.source === 'ai'
+        ? `<div id="of-fahmy-engine" style="margin-top:10px;font-size:12.5px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:8px 12px">✅ فكرة النهاردة اتحضرت ببحث ذكي على بيانات النظام الحقيقية${idea.ai_model ? ` <small style="color:#5a6b82">(محرك البحث: ${esc(idea.ai_model)})</small>` : ''}</div>`
+        : (() => {
+            const st = data.ai_status;
+            const reason = st && !st.ok && st.error_ar ? `<br><small style="color:#8a6a1f">آخر محاولة بحث ذكي فشلت — السبب: ${esc(st.error_ar)}</small>` : '';
+            return `<div id="of-fahmy-engine" style="margin-top:10px;font-size:12.5px;color:#7a4d00;background:#fcf8ee;border:1px solid #f0e3c7;border-radius:10px;padding:8px 12px">فهمي شغال دلوقتي بالتحليل المحلي لبيانات النظام — البحث الذكي مش متصل${reason}. مش هتأخر على فكرة، ولو اتصّل هيرقّي الفكرة لوحده.
+              <div style="margin-top:8px"><button type="button" class="btn sm" id="of-fahmy-retry-btn" onclick="officeFahmyRetryAi()">🔁 حاول البحث الذكي تاني دلوقتي</button></div>
+            </div>`;
+          })();
+      const gw = data.geo_watch;
+      const geoBtnLabel = gw && gw.problems && gw.problems.length
+        ? `📈 مهارة الظهور — فيه ${gw.problems.length} مشكلة محتاجة حل`
+        : '📈 مهارة الظهور في جوجل والـAI';
+      const geoLine = gw ? (gw.all_ok
+        ? `<div style="margin-top:8px;font-size:12px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:7px 12px">📈 الظهور ${gw.score}/100 — كل الصفحات موجودة ومنشورة ✅ فهمي بيراقب تلقائيًا كل شوية.</div>`
+        : (gw.is_new
+          ? `<div style="margin-top:8px;font-size:12.5px;color:#8c3038;background:#fdf4f4;border:1px solid #e7b9bd;border-radius:10px;padding:8px 12px"><b>🚨 فهمي بيراقب الظهور لوحده — لقى ${gw.problems.length} مشكلة وابعتلك خطة الحل جوة «مهارة الظهور» تحت.</b></div>`
+          : `<div style="margin-top:8px;font-size:12px;color:#7a4d00;background:#fcf8ee;border:1px solid #f0e3c7;border-radius:10px;padding:7px 12px">📈 الظهور ${gw.score == null ? '—' : gw.score + '/100'} — فيه ${gw.problems.length} مشكلة معروفة بيتابعها فهمي (فتحتيها قبل كده).</div>`)) : '';
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">🔔 فهمي بتاع التسويق — فكرة النهاردة</h3>
+        <div class="sub" style="margin-top:4px">فكرة واحدة كل يوم مبنية على بحث في أرقام وطلبات وموديلات حقيقية من النظام — بلا موظفين وهمية وبلا كلام فضفاض.</div>
+        <div style="margin-top:14px">
+          ${officeFahmyIdeaHtml(idea, false)}
+        </div>
+        ${engineLine}
+        ${geoLine}
+        <div id="of-fahmy-check-result" style="margin-top:8px;font-size:12.5px;color:#243b53"></div>
+        <details style="margin-top:10px">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">تفعيل البحث الذكي بمفتاح (لو بعتلك المفتاح قبل كده) ‹</summary>
+          <div style="margin-top:8px;font-size:12.5px;color:#5a6b82;line-height:1.8">مفتاح OpenRouter الصحيح بيبدأ بـ <b dir="ltr">sk-or-v1-</b> وبعده ٦٤ حرف صغير وأرقام (٧٣ حرف في الكل)، وبيتلاقي في صفحة المفاتيح في حسابك على موقع openrouter.ai — انسخيه كامل في سطر واحد من غير مسافات ولا علامات. ودي حاجة اختيارية تمامًا: المفتاح بيكون <b>مساعد</b> للوكيل المجاني اللي شغال — لو الوكيل وقع أو خلص حدّه اليومي المفتاح يكمّل مكانه. ولو عايزة تشيليه خالص دوسي «شيل المفتاح المحفوظ».</div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+            <input id="of-fahmy-key-input" type="password" dir="ltr" placeholder="الصقي المفتاح هنا" autocomplete="off" style="flex:1;min-width:220px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
+            <button type="button" class="btn primary sm" id="of-fahmy-key-save-btn" onclick="officeSaveFahmyKey()">حفظ وتفعيل</button>
+            <button type="button" class="btn ghost sm" id="of-fahmy-key-unset-btn" onclick="officeFahmyRemoveKey()">شيل المفتاح المحفوظ</button>
+          </div>
+        </details>
+        <details style="margin-top:10px">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">مزوّد احتياطي تاني: Alibaba DashScope (Qwen) ‹</summary>
+          <div style="margin-top:8px;font-size:12.5px;color:#5a6b82;line-height:1.8">لو عايزة مزوّد تاني لمسودات المحتوى يشتغل ورا OpenRouter: المفتاح بيتحفظ في السيرفر بس ومش بيخرج، والعداد المحلي بيوقّف الطلبات قبل ما حدّ التجربة يخلص — وده يعني إن مفيش كارت على الحساب أصلًا فمفيش أي مفاجأة فلوس. الحالة دي مصمّمة كطبقة احتياطية بس: لو الأساسي شغال ما هيتستخدمش.</div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+            <input id="of-ds-key-input" type="password" dir="ltr" placeholder="الصقي مفتاح sk-... هنا" autocomplete="off" style="flex:1;min-width:220px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
+            <select id="of-ds-model" style="padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px;background:#fff">
+              <option value="qwen-flash">qwen-flash — أسرع وأخف</option>
+              <option value="qwen-max">qwen-max — أقوى صياغة</option>
+              <option value="qwen-plus">qwen-plus — متوازن</option>
+            </select>
+            <button type="button" class="btn primary sm" id="of-ds-key-save-btn" onclick="officeSaveDsKey()">حفظ وتفعيل</button>
+            <button type="button" class="btn sm" id="of-ds-test-btn" onclick="officeTestDs()">اختبر الاتصال</button>
+            <button type="button" class="btn ghost sm" id="of-ds-key-unset-btn" onclick="officeDsRemoveKey()">شيل المفتاح</button>
+          </div>
+          <div id="of-ds-result" style="margin-top:8px;font-size:12.5px;line-height:1.7"></div>
+        </details>
+        ${previous.length ? `
+          <details style="margin-top:12px">
+            <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">أفكار الأيام اللي فاتت (${previous.length}) ‹</summary>
+            <div style="display:grid;gap:10px;margin-top:10px">
+              ${previous.map(p => officeFahmyIdeaHtml(p, true)).join('')}
+            </div>
+          </details>` : ''}
+        <div class="of-actions" style="margin-top:14px">
+          <button type="button" class="btn sm" id="of-fahmy-check-btn" onclick="officeFahmyCheckConnection()">🔎 فحص اتصال البحث الذكي</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-geo-btn" onclick="officeFahmyGeoModal()">${geoBtnLabel}</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-posting-btn" onclick="officeFahmyPostingModal()">📣 مهارة أفضل وقت للنشر</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-posts-btn" onclick="officeFahmyPostsModal()">📝 منشورات جاهزة للنشر</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-outreach-btn" onclick="officeFahmyOutreachModal()">💬 رسايل وصول للعميلات</button>
+          <button type="button" class="btn primary sm" id="of-fahmy-read-btn" onclick="officeMarkFahmyRead()">تمام، شفت الفكرة (${esc(idea.day)})</button>
+          <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+        </div>`;
+      OFFICE_STATE.fahmy = { unread: data.unread ? 1 : 0, loadedOnce: true };
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">🔔 فهمي بتاع التسويق</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر تحميل فكرة النهاردة</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+    }
+  };
+
+  window.officeFahmyFinanceModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيحلل أرقامك المالية... ثواني ويكون جاهز</div>`;
+    ovl.classList.add('on');
+    let b;
+    try {
+      const r = await officeApi('/fahmy/finance');
+      b = r.brief;
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">💰 مهارة فهمي المالية</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التحليل</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const eg = (n) => `${Number(n || 0).toLocaleString('ar-EG')} جنيه`;
+    const alertPill = (a) => a.level === 'warn'
+      ? '<span class="of-pill urgent">محتاج انتباه</span>'
+      : '<span class="of-pill ok">سليم</span>';
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">💰 مهارة فهمي المالية — تحليل أرقامك الحقيقية</h3>
+      <div class="sub" style="margin-top:4px">نفس منهجية مهارات التحليل المالي العالمية (فحص ← تحليل عميق ← صحة المحفظة) — متطبقة على بيت الفساتين بتاعك.</div>
+      <div style="margin-top:10px;font-size:12px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:8px 12px">🔒 تحليل محلي ١٠٠٪ من أرقام النظام — الفلوس والتكاليف مش بتخرج من نظامك أبدًا لمزود خارجي.</div>
+      <div style="margin-top:12px;background:#f8fafc;border:1px solid #dbe4ef;border-radius:14px;padding:14px 16px">
+        <div style="font-size:14px;font-weight:800;color:#172b4b">${esc(b.summary_ar)}</div>
+        <div class="of-facts-grid" style="margin-top:10px">
+          <div class="of-fact-item"><span>المحصّل فعليًا</span><strong>${esc(eg(b.paid_total))}</strong></div>
+          <div class="of-fact-item"><span>إجمالي المستحق</span><strong>${esc(eg(b.invoiced_total))}</strong></div>
+          <div class="of-fact-item"><span>تكلفة الشغل</span><strong>${esc(eg(b.cogs_total))}</strong></div>
+          <div class="of-fact-item"><span>الربح الإجمالي</span><strong>${esc(eg(b.gross_profit))} (${esc(String(b.margin_pct))}٪)</strong></div>
+          <div class="of-fact-item"><span>متأخر التحصيل</span><strong>${esc(eg(b.outstanding_total))} على ${esc(String(b.outstanding_count))} طلب</strong></div>
+          ${b.channels[0] ? `<div class="of-fact-item"><span>أعلى قناة إيرادًا</span><strong>${esc(b.channels[0].channel)}</strong></div>` : ''}
+          ${b.top_styles[0] ? `<div class="of-fact-item"><span>أعلى موديل ربحية</span><strong>${esc(b.top_styles[0].name)}</strong></div>` : ''}
+        </div>
+      </div>
+      <div style="display:grid;gap:8px;margin-top:12px">
+        ${(b.alerts || []).map(a => `
+          <div style="border:1px solid #e2e8f0;border-inline-start:4px solid ${a.level === 'warn' ? '#b4444f' : '#1a7f37'};border-radius:12px;padding:10px 12px;background:#fbfcfe;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:13px;color:#243b53">${esc(a.text_ar)}</span>${alertPill(a)}
+          </div>`).join('')}
+      </div>
+      ${(b.recommendations || []).length ? `
+        <div style="margin-top:12px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+          <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 توصيات المدير المالي — خطوة بخطوة</div>
+          <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#31517d">
+            ${b.recommendations.map(x => `<li>${esc(x)}</li>`).join('')}
+          </ol>
+        </div>` : ''}
+      ${(b.outstanding_top || []).length ? `
+        <details style="margin-top:12px">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">الطلبات اللي مستنية فلوسها ‹</summary>
+          <div style="display:grid;gap:8px;margin-top:10px">
+            ${b.outstanding_top.map(o => `
+              <div style="border:1px solid #e2e8f0;border-radius:11px;padding:9px 12px;background:#fbfcfe;font-size:12.5px;color:#243b53;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+                <span><b>${esc(o.code)}</b> — ${esc(o.status)} — مستني ${esc(eg(o.due))}</span>
+                <span class="of-pill test">منذ ${esc(String(o.days))} يوم</span>
+              </div>`).join('')}
+          </div>
+        </details>` : ''}
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyFinanceModal()">↻ حلّل تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  window.officeFahmyGeoModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيفحص ظهور موقعك في جوجل ومحركات الذكاء الاصطناعي... ثواني</div>`;
+    ovl.classList.add('on');
+    let a;
+    try {
+      const r = await officeApi('/fahmy/skill/geo');
+      a = r.audit;
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">📈 مهارة الظهور</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر الفحص</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const color = a.score >= 85 ? '#1a7f37' : (a.score >= 60 ? '#8a5a00' : '#b4444f');
+    // opening the modal = she saw the watcher report; clear the alert flag
+    officeApi('/fahmy/geo/read', { method: 'POST', body: {} }).catch(() => {});
+    const watchLine = `<div style="margin-top:8px;font-size:11.5px;color:#5a6b82;background:#f4f7fb;border:1px solid #dbe4ef;border-radius:10px;padding:7px 12px">👁️ فهمي بيراقب الظهور أوتوماتيك (أول تشغيل + كل ٣٠ دقيقة) وبيبعتلك أي مشكلة فورًا${a.score != null ? ` — آخر فحص: درجة ${a.score}/100` : ''}.</div>`;
+    const problemsBox = (a.checks || []).some(c => !c.ok)
+      ? `<div style="margin-top:12px;border:2px solid #b4444f;border-radius:14px;background:#fdf4f4;padding:12px 14px">
+           <div style="font-size:13.5px;font-weight:800;color:#8c3038;margin-bottom:6px">🚨 مشاكل فهمي طلب حلها فورًا:</div>
+           <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#7a3a40">
+             ${a.checks.filter(c => !c.ok).map(c => `<li>${esc(c.fix_ar || c.label_ar)}</li>`).join('')}
+           </ol>
+         </div>`
+      : '';
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">📈 مهارة الظهور — جوجل ومحركات الذكاء الاصطناعي</h3>
+      <div class="sub" style="margin-top:4px">فحص حقيقي لصفحات موقعك العامة: الخريطة والبيانات المنظمة والوصف — عشان موقعك يظهر في أماكن كتير أكتر.</div>
+      ${watchLine}
+      ${problemsBox}
+      <div style="margin-top:14px;text-align:center;padding:16px;border:2px solid ${color};border-radius:14px;background:#fbfcfe">
+        <div style="font-size:34px;font-weight:900;color:${color}">${a.score} / 100</div>
+        <div style="font-size:13.5px;color:#243b53;margin-top:4px">${esc(a.verdict_ar)}</div>
+      </div>
+      <div style="display:grid;gap:8px;margin-top:12px">
+        ${a.checks.map(c => `
+          <div style="border:1px solid #e2e8f0;border-inline-start:4px solid ${c.ok ? '#1a7f37' : '#b4444f'};border-radius:12px;padding:10px 12px;background:#fbfcfe;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+            <span style="font-size:13px;color:#243b53">${c.ok ? '✅' : '❌'} ${esc(c.label_ar)}</span>
+            <span class="of-pill ${c.ok ? 'ok' : 'urgent'}">${c.ok ? 'جاهز' : 'ناقص'}</span>
+          </div>`).join('')}
+      </div>
+      ${(a.fixes || []).length ? `
+        <div style="margin-top:12px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+          <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 خطة فهمي لرفع الظهور — بالترتيب</div>
+          <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#31517d">
+            ${a.fixes.map(x => `<li>${esc(x)}</li>`).join('')}
+          </ol>
+        </div>` : ''}
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyGeoScan()">↻ افحص دلوقتي حالًا</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  const jsAttr = (v) => JSON.stringify(String(v)).replace(/&/g, '&amp;').replace(/'/g, '&#39;');
+  window.officeCopyFahmyPost = async function (txt) {
+    const final = String(txt || '').split('[رابط المتجر]').join(window.location.origin + '/store/');
+    await window.officeCopyText(final);
+  };
+
+  window.officeCopyText = async function (txt) {
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast('اتنسخ ✅ — النشر والإرسال بإيدك زي ما اتفقنا');
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('اتنسخ ✅'); } catch (_) { toast('انسخيه يدوي من الصندوق'); }
+      ta.remove();
+    }
+  };
+
+  window.officeFahmyPostsModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيجمع أقوى القطع من بياناتك ويكتب المنشورات... ثواني</div>`;
+    ovl.classList.add('on');
+    let d;
+    try {
+      d = await officeApi('/fahmy/skill/posts');
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">📝 منشورات جاهزة</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التجهيز</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">📝 منشورات جاهزة للنشر — من أرقامك الحقيقية</h3>
+      <div class="sub" style="margin-top:4px">فهمي كتبها على القطع الأعلى طلبًا والموسم الحالي. انسخي وانشري على صفحاتك بنفسك ${d.season_ar ? '· ' + esc(d.season_ar) : ''}</div>
+      <div style="margin-top:8px;font-size:11.5px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:7px 12px">🔒 المنشورات من بيانات الكتالوج العام بس — وكل حاجة بتنشر بإيدك، مفيش نشر تلقائي.</div>
+      <div style="display:grid;gap:12px;margin-top:12px">
+        ${d.posts.map(p => `
+          <div style="border:1px solid #dbe4ef;border-radius:14px;padding:13px 15px;background:#f8fafc">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+              <strong style="font-size:14px;color:#172b4b">${esc(p.title_ar)}</strong>
+              ${p.best_time_ar ? `<span class="of-pill test">${esc(p.best_time_ar)}</span>` : ''}
+            </div>
+            <div style="margin-top:9px;background:#fff;border:1px dashed #c9d6e5;border-radius:11px;padding:10px 12px;font-size:13px;line-height:1.9;color:#243b53;white-space:pre-wrap" dir="auto">${esc(p.caption_ar)}</div>
+            <div class="of-actions" style="margin-top:10px">
+              <button type="button" class="btn primary sm" onclick='officeCopyText(${jsAttr(p.caption_ar)})'>📋 انسخي المنشور</button>
+              <a class="btn sm" href="${esc(p.image_url)}" target="_blank" rel="noopener">🖼 صورة البوست</a>
+              <a class="btn sm" href="${esc(p.link_url)}" target="_blank" rel="noopener">🔗 الصفحة</a>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyPostsModal()">↻ جهّز تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  window.officeFahmyOutreachModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيكتب رسايل الوصول من مواقف نظامك الحقيقية... ثواني</div>`;
+    ovl.classList.add('on');
+    let d;
+    try {
+      d = await officeApi('/fahmy/skill/outreach');
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">💬 رسايل وصول</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التجهيز</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const groups = {};
+    for (const dr of d.drafts) (groups[dr.situation_ar] = groups[dr.situation_ar] || []).push(dr);
+    const groupNames = Object.keys(groups);
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">💬 رسايل وصول للعميلات — فهمي يكتب وإنتي تبعتين</h3>
+      <div class="sub" style="margin-top:4px">رسايل من مواقف نظامك الحقيقية: الجاهز للتسليم، المتأخرات، المقاسات الناقصة، التصاميم المستنية، والباقي من الدفع.</div>
+      <div style="margin-top:8px;font-size:11.5px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:7px 12px">🔒 الرسايل بتتجهز عندنا — أسماء ورسايل العميلات مش بتخرج من النظام لأي مزود، ومفيش إرسال تلقائي: الضغطة الأخيرة بإيدك على واتساب.</div>
+      ${groupNames.length ? groupNames.map(g => `
+        <details style="margin-top:12px" open>
+          <summary style="cursor:pointer;font-size:13.5px;font-weight:800;color:#23538d">${esc(g)} (${groups[g].length}) ‹</summary>
+          <div style="display:grid;gap:10px;margin-top:10px">
+            ${groups[g].map(dr => `
+              <div style="border:1px solid #e2e8f0;border-radius:13px;padding:11px 13px;background:#fbfcfe">
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+                  <span style="font-size:13px;font-weight:700;color:#172b4b">${esc(dr.customer_name)} ${dr.ref ? `· <span style="color:#5a6b82;font-weight:400">${esc(dr.ref)}</span>` : ''}</span>
+                  ${dr.age_days ? `<span class="of-pill test">منذ ${esc(String(dr.age_days))} يوم</span>` : ''}
+                </div>
+                <div style="margin-top:8px;background:#fff;border:1px dashed #c9d6e5;border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.9;color:#243b53;white-space:pre-wrap">${esc(dr.message_ar)}</div>
+                <div class="of-actions" style="margin-top:9px">
+                  <a class="btn primary sm" href="${esc(dr.wa_link)}" target="_blank" rel="noopener">💬 افتحي واتساب وأرسلي</a>
+                  <button type="button" class="btn sm" onclick='officeCopyText(${jsAttr(dr.message_ar)})'>📋 انسخي النص</button>
+                </div>
+              </div>`).join('')}
+          </div>
+        </details>`).join('') : '<div style="margin-top:14px;text-align:center;color:#5a6b82;padding:16px">مفيش مواقف محتاجة متابعة دلوقتي — كل حاجة سليمة ✅</div>'}
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyOutreachModal()">↻ جهّز تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  window.officeFahmyGeoScan = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيفحص صفحات موقعك حالًا... ثواني</div>`;
+    ovl.classList.add('on');
+    try {
+      await officeApi('/fahmy/geo/scan', { method: 'POST', body: {} });
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر الفحص');
+    }
+    await window.officeFahmyGeoModal();
+  };
+
+  window.officeFahmyPostingModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيقرا إيقاع طلباتك الحقيقي... ثواني</div>`;
+    ovl.classList.add('on');
+    let p;
+    try {
+      const r = await officeApi('/fahmy/skill/posting');
+      p = r.posting;
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">📣 مهارة أفضل وقت للنشر</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر التحليل</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    const maxN = Math.max(1, ...p.days.map(d => d.orders));
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">📣 مهارة أفضل وقت للنشر — من إيقاع طلباتك الحقيقي</h3>
+      <div class="sub" style="margin-top:4px">بنقرا أيام الطلب الفعلية وقنواتها من نظامك، ونقولك تنشري إمتى وفين.</div>
+      <div style="display:flex;gap:6px;align-items:flex-end;height:120px;margin-top:14px;padding:0 6px">
+        ${p.days.slice().reverse().map(d => `
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px" title="${esc(d.name)}: ${d.orders} طلب">
+            <span style="font-size:10.5px;color:#5a6b82">${d.orders}</span>
+            <div style="width:100%;height:${Math.round((d.orders / maxN) * 80) + 6}px;background:${d.orders === maxN ? '#1a7f37' : '#23538d'};border-radius:6px 6px 0 0;opacity:${d.orders === maxN ? '1' : '.75'}"></div>
+            <span style="font-size:10.5px;color:#41566e">${esc(d.name)}</span>
+          </div>`).join('')}
+      </div>
+      <div style="margin-top:12px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
+        <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 توصيات النشر</div>
+        <ul style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#31517d">
+          ${p.advice.map(x => `<li>${esc(x)}</li>`).join('')}
+        </ul>
+      </div>
+      <div class="of-actions" style="margin-top:14px">
+        <button type="button" class="btn sm" onclick="officeFahmyPostingModal()">↻ حلّل تاني</button>
+        <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+      </div>`;
+  };
+
+  window.officeFahmyToggleStep = async function (day, step) {
+    if (!isOwner()) return;
+    try {
+      await officeApi('/fahmy/exec', { method: 'POST', body: { day, step } });
+      await window.officeOpenFahmyModal();
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر تسجيل الخطوة');
+    }
+  };
+
+  window.officeFahmyResetExec = async function (day) {
+    if (!isOwner()) return;
+    try {
+      await officeApi('/fahmy/exec', { method: 'POST', body: { day, action: 'reset' } });
+      await window.officeOpenFahmyModal();
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر تصفير التنفيذ');
+    }
+  };
+
+  window.officeFahmyRetryAi = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `<div style="padding:24px;text-align:center;color:#5a6b82">فهمي بيعيد البحث الذكي دلوقتي... ممكن ياخد ثواني</div>`;
+    ovl.classList.add('on');
+    try {
+      await officeApi('/fahmy/retry-ai', { method: 'POST', body: {} });
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر إعادة المحاولة');
+    }
+    await window.officeOpenFahmyModal();
+  };
+
+  window.officeMarkFahmyRead = async function () {
+    try {
+      await officeApi('/fahmy/read', { method: 'POST', body: {} });
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast(err.message || 'تعذر تسجيل القراءة');
+    }
+    OFFICE_STATE.fahmy = { unread: 0, loadedOnce: true };
+    const dot = document.getElementById('of-fahmy-dot');
+    if (dot) dot.style.display = 'none';
+    const ovl = document.getElementById('ovl');
+    if (ovl) ovl.classList.remove('on');
+  };
+
+  window.officeFahmyCheckConnection = async function () {
+    const btn = document.getElementById('of-fahmy-check-btn');
+    const out = document.getElementById('of-fahmy-check-result');
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    if (out) out.textContent = 'فحص الاتصال شغال... ممكن ياخد ثواني';
+    try {
+      const r = await officeApi('/fahmy/check', { method: 'POST', body: {} });
+      if (out) {
+        const sev = r.severity || (r.ok ? 'ok' : 'warn');
+        const icon = sev === 'ok' ? '✅ ' : (sev === 'info' ? 'ℹ️ ' : (sev === 'fail' ? '❌ ' : '⚠️ '));
+        const color = sev === 'ok' ? '#1a7f37' : (sev === 'info' ? '#3b6ea5' : (sev === 'fail' ? '#b4444f' : '#7a4d00'));
+        out.textContent = icon + (r.message_ar || '');
+        out.style.color = color;
+      }
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      if (out) { out.textContent = '⚠️ ' + (err.message || 'تعذر فحص الاتصال — فهمي شغال بالتحليل المحلي.'); out.style.color = '#7a4d00'; }
+    } finally {
+      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    }
+  };
+
+  window.officeFahmyRemoveKey = async function () {
+    if (!isOwner()) return;
+    const btn = document.getElementById('of-fahmy-key-unset-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'بيتشيل...'; }
+    try {
+      const r = await officeApi('/fahmy/key/unset', { method: 'POST', body: {} });
+      toast((r && r.message_ar) || 'اتشال المفتاح');
+      setTimeout(() => { window.officeOpenFahmyModal && window.officeOpenFahmyModal(); }, 1200);
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      toast((err && err.message) || 'تعذر شيل المفتاح');
+      if (btn) { btn.disabled = false; btn.textContent = 'شيل المفتاح المحفوظ'; }
+    }
+  };
+
+  window.officeSaveFahmyKey = async function () {
+    const input = document.getElementById('of-fahmy-key-input');
+    const btn = document.getElementById('of-fahmy-key-save-btn');
+    const out = document.getElementById('of-fahmy-check-result');
+    const key = input ? String(input.value || '').trim() : '';
+    if (!key) {
+      if (out) { out.textContent = 'الصقي المفتاح الأول وبعدين دوسي حفظ.'; out.style.color = '#7a4d00'; }
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    try {
+      const r = await officeApi('/fahmy/key', { method: 'POST', body: { key } });
+      if (out) { out.textContent = '✅ ' + (r.message_ar || 'اتحفظ المفتاح واتفعّل.'); out.style.color = '#1a7f37'; }
+      if (input) input.value = '';
+      // today's local idea (if any) upgrades to the researched one on the next load
+      setTimeout(() => { officeOpenFahmyModal(); }, 1200);
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      if (out) { out.textContent = '⚠️ ' + (err.message || 'تعذر حفظ المفتاح — تأكدي إنه متنسخ كامل.'); out.style.color = '#7a4d00'; }
+    } finally {
+      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    }
+  };
+
+  /* ---------- Alibaba DashScope (Qwen): owner-only SECOND provider ---------- */
+  function currentDsModel() {
+    const sel = document.getElementById('of-ds-model');
+    const v = sel ? String(sel.value || '') : '';
+    return /^qwen[a-z0-9._-]{0,40}$/.test(v) ? v : 'qwen-flash';
+  }
+  function dsOut(text, color) {
+    const out = document.getElementById('of-ds-result');
+    if (out) { out.textContent = text; out.style.color = color; }
+    return out;
+  }
+
+  window.officeDsRemoveKey = async function () {
+    if (!isOwner()) return;
+    const btn = document.getElementById('of-ds-key-unset-btn');
+    const input = document.getElementById('of-ds-key-input');
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    try {
+      const r = await officeApi('/ai/alibaba/config', { method: 'POST', body: { model: currentDsModel(), enabled: false, api_key: '' } });
+      const s = (r && r.alibaba) || {};
+      dsOut('✓ اتشال مفتاح DashScope واتعطّل المزوّد الاحتياطي.', '#1a7f37');
+      if (input) input.value = '';
+      void s;
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      dsOut('✗ ' + ((err && err.message) || 'مقدرتش نشيل المفتاح — جربي تاني.'), '#8c3038');
+    } finally {
+      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    }
+  };
+
+  window.officeSaveDsKey = async function () {
+    if (!isOwner()) return;
+    const input = document.getElementById('of-ds-key-input');
+    const btn = document.getElementById('of-ds-key-save-btn');
+    const key = input ? String(input.value || '').trim() : '';
+    if (!key) { dsOut('✗ الصقي مفتاح DashScope الأول — بيبدأ بـ sk-.', '#7a4d00'); return; }
+    const body = { model: currentDsModel(), enabled: true, api_key: key };
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    try {
+      const r = await officeApi('/ai/alibaba/config', { method: 'POST', body });
+      const s = (r && r.alibaba) || {};
+      dsOut(
+        s.status === 'ready'
+          ? '✓ اتحفظ المفتاح والاتصال جاهز بموديل ' + s.model + ' — هيشتغل كطبقة احتياطية ورا الأساسي.'
+          : '✗ اتحفظ المفتاح بس الحالة: ' + (s.status || 'غير معروفة'),
+        s.status === 'ready' ? '#1a7f37' : '#7a4d00',
+      );
+      if (input) input.value = '';
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      dsOut('✗ ' + ((err && err.message) || 'مقدرتش نحفظ المفتاح — اتأكدي إنه sk- من غير مسافات.'), '#8c3038');
+    } finally {
+      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    }
+  };
+
+  window.officeTestDs = async function () {
+    if (!isOwner()) return;
+    const btn = document.getElementById('of-ds-test-btn');
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    try {
+      const r = await officeApi('/ai/alibaba/test', { method: 'POST', body: {} });
+      if (r && r.ok) dsOut('✓ الاتصال شغال — ' + r.model + ' رد في ' + r.latency_ms + 'ms.', '#1a7f37');
+      else dsOut('✗ ' + ((r && r.error_code) || 'الاتصال فشل'), '#8c3038');
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      dsOut('✗ ' + ((err && err.message) || 'مقدرتش نختبر الاتصال — جربي تاني.'), '#8c3038');
+    } finally {
+      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    }
+  };
+
+  /* ---------- apply / restore suggestions on draft cards (owner) ---------- */
+  window.officeApplySuggestion = async function (jobId) {
+    const sel = document.querySelector(`input[name="of-sug-${CSS.escape(jobId)}"]:checked`);
+    if (!sel || !sel.value) {
+      toast('اختاري اقتراح من القائمة الأول، وبعدين دوسي تطبيق');
+      return;
+    }
+    const lockKey = `job:${jobId}`;
+    if (OFFICE_INFLIGHT.has(lockKey)) return;
+    const job = findJobAny(jobId);
+    if (!job) { toast('المسودة مش موجودة — حدّثي الصفحة'); return; }
+    OFFICE_INFLIGHT.add(lockKey);
+    let hasFresh = false;
+    let authEnded = false;
+    try {
+      const res = await officeApi(`/jobs/${encodeURIComponent(jobId)}/apply-suggestion`, {
+        method: 'POST',
+        body: {
+          suggestion_id: sel.value,
+          expected_revision: job.revision,
+          expected_result_hash: job.result_hash || '',
+        },
+      }, OFFICE_SESSION_GEN, currentUserId());
+      if (typeof VIEW !== 'undefined' && (VIEW === 'office' || VIEW === 'dash')) {
+        hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: OFFICE_SESSION_GEN, expectedUid: currentUserId() });
+      }
+      const apply = res && res.apply ? res.apply : {};
+      toast(`✓ اتنفذ فعليًا: ${apply.summary_ar || 'التعديل اتسجل على النظام'}`);
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
+      if (err && err.status === 409) {
+        OFFICE_STATE.staleAlerts[jobId] = {
+          code: err.code || 'stale_conflict',
+          message: err.message || 'المسودة اتغيرت قبل التطبيق — حدّثيها وراجعيها قبل التطبيق.',
+        };
+      } else {
+        toast(err.message || 'تعذر تطبيق الاقتراح');
+      }
+    } finally {
+      OFFICE_INFLIGHT.delete(lockKey);
+      if (!authEnded) {
+        if (hasFresh) await rerenderAfterLockRelease(OFFICE_SESSION_GEN, currentUserId(), true);
+        else await rerenderAfterLockRelease(OFFICE_SESSION_GEN, currentUserId(), OFFICE_STATE.loadedOnce);
+      }
+    }
+  };
+
+  window.officeRestoreSuggestion = async function (jobId, applyId) {
+    const lockKey = `job:${jobId}`;
+    if (OFFICE_INFLIGHT.has(lockKey)) return;
+    OFFICE_INFLIGHT.add(lockKey);
+    let authEnded = false;
+    try {
+      const res = await officeApi(`/jobs/${encodeURIComponent(jobId)}/restore-suggestion`, {
+        method: 'POST',
+        body: { apply_id: applyId },
+      }, OFFICE_SESSION_GEN, currentUserId());
+      const apply = res && res.apply ? res.apply : {};
+      toast(apply.restored_at ? '✓ رجعت القيمة السابقة على النظام' : 'تعذر الاسترجاع');
+      if (typeof VIEW !== 'undefined' && (VIEW === 'office' || VIEW === 'dash')) {
+        await fetchOfficeBundle({ sync: false, expectedGen: OFFICE_SESSION_GEN, expectedUid: currentUserId() });
+        await rerenderAfterLockRelease(OFFICE_SESSION_GEN, currentUserId(), true);
+      }
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
+      toast(err.message || 'تعذر الاسترجاع');
+    } finally {
+      OFFICE_INFLIGHT.delete(lockKey);
+    }
+  };
+
+  /* ---------- 🛡 فحص الأمان الذكي — animated 7-step real checks (owner) ---------- */
+  let SECURITY_SEQ = 0;
+  const SECURITY_STEPS_AR = { ok: 'محقّق ✓', warn: 'تنبيه', fail: 'محتاج مراجعة' };
+  window.officeSecurityCheckModal = async function () {
+    if (!isOwner()) return;
+    const modal = document.getElementById('modal');
+    const ovl = document.getElementById('ovl');
+    if (!modal || !ovl) return;
+    const seq = ++SECURITY_SEQ;
+    modal.classList.add('of-wide');
+    modal.innerHTML = `
+      <h3 style="margin:0;color:#172b4b">🛡 فحص الأمان الذكي</h3>
+      <div class="sub" style="margin-top:4px">فحص حقيقي بخطوات ظاهرة واحدة واحدة — كل خطوة بتفحص حاجة فعلية في النظام مش شكلية.</div>
+      <div style="padding:28px;text-align:center;color:#5a6b82" id="of-sec-loading">فحص الأمان بيشتغل دلوقتي...</div>`;
+    ovl.classList.add('on');
+    let data;
+    try {
+      data = await officeApi('/security-checklist');
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      modal.innerHTML = `
+        <h3 style="margin:0;color:#172b4b">🛡 فحص الأمان الذكي</h3>
+        <div class="of-error-box" style="margin-top:12px"><strong>تعذر تشغيل الفحص</strong>${esc((err && err.message) || '')}</div>
+        <div class="of-actions" style="margin-top:12px"><button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button></div>`;
+      return;
+    }
+    if (seq !== SECURITY_SEQ) return;
+
+    function secStepHtml(st, revealed) {
+      const cls = st.status === 'ok' ? '#1a7f37' : (st.status === 'warn' ? '#8a5a00' : '#b4444f');
+      const icon = st.status === 'ok' ? '✅' : (st.status === 'warn' ? '⚠️' : '❌');
+      return `
+        <div class="of-sec-step" data-sec-step="${esc(st.id)}" style="border:1px solid #e2e8f0;border-inline-start:4px solid ${cls};border-radius:12px;padding:12px 14px;background:#fbfcfe;${revealed ? '' : 'opacity:.35;filter:grayscale(.6)'}">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+            <strong style="font-size:14px;color:#172b4b">${icon} ${esc(st.title_ar)}</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="of-pill test">${esc(st.tag_ar)}</span>
+              <span class="of-pill ${st.status === 'ok' ? 'ok' : (st.status === 'warn' ? 'warn' : 'urgent')}">${esc(SECURITY_STEPS_AR[st.status] || st.status)}</span>
+            </div>
+          </div>
+          <div style="margin:8px 0 6px;background:#fff8d6;border:1px dashed #e8d48a;border-radius:9px;padding:7px 10px;font-size:12px;color:#6b5316;align-self:flex-end;width:fit-content;max-width:100%">
+            قاعدتك: «${esc(st.rule_ar)}»
+          </div>
+          <div style="font-size:12.5px;line-height:1.8;color:#41566e">${esc(st.detail_ar)}</div>
+        </div>`;
+    }
+
+    function secShell(revealedCount, stepsHtml, finalBanner) {
+      const segs = data.steps.map((st, i) => {
+        const done = i < revealedCount;
+        const color = done ? (st.status === 'ok' ? '#1a7f37' : (st.status === 'warn' ? '#d9a13c' : '#b4444f')) : '#e5e9f0';
+        return `<span style="flex:1;height:7px;border-radius:5px;background:${color};transition:background .3s"></span>`;
+      }).join('');
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+          <span style="font-size:12px;font-weight:700;color:#41566e">🛡 فحص ذكي للأمان — خطوات حقيقية</span>
+          <span style="font-size:13px;font-weight:800;color:#172b4b" id="of-sec-counter">${Math.min(revealedCount, data.steps.length)} / ${data.steps.length}</span>
+        </div>
+        <div style="display:flex;gap:5px;margin-top:8px" id="of-sec-bar">${segs}</div>
+        <div style="display:grid;gap:9px;margin-top:14px" id="of-sec-steps">${stepsHtml}</div>
+        ${finalBanner || ''}
+        <div class="of-actions" style="margin-top:14px">
+          <button type="button" class="btn primary sm" onclick="officeSecurityCheckModal()">↻ أعيدي الفحص</button>
+          <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+        </div>`;
+    }
+
+    // reveal steps one by one (animated, like the video), then the verdict banner
+    const total = data.steps.length;
+    let i = 0;
+    function revealNext() {
+      if (seq !== SECURITY_SEQ) return;
+      i += 1;
+      const shown = data.steps.slice(0, i).map(st => secStepHtml(st, true));
+      const pending = data.steps.slice(i).map(st => secStepHtml(st, false));
+      let banner = '';
+      if (i >= total) {
+        banner = data.safe
+          ? `<div id="of-sec-final" style="margin-top:14px;border:2px solid #1a7f37;border-radius:14px;background:#f0faf1;padding:16px;text-align:center">
+               <div style="font-size:19px;font-weight:800;color:#14532d">✅ النظام أصبح آمنًا</div>
+               <div style="font-size:12.5px;color:#1a7f37;margin-top:4px">${esc(data.banner_ar)}</div>
+             </div>`
+          : `<div id="of-sec-final" style="margin-top:14px;border:2px solid #b4444f;border-radius:14px;background:#fdf4f4;padding:16px;text-align:center">
+               <div style="font-size:19px;font-weight:800;color:#8c3038">⚠️ النظام محتاج مراجعة في نقطة</div>
+               <div style="font-size:12.5px;color:#b4444f;margin-top:4px">${esc(data.banner_ar)}</div>
+             </div>`;
+      }
+      modal.innerHTML = secShell(i, shown.concat(pending), banner);
+      if (i < total) {
+        setTimeout(revealNext, 420);
+      }
+    }
+    revealNext();
   };
 
   window.officeShowReadinessModal = async function () {

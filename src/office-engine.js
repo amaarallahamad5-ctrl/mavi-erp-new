@@ -2440,7 +2440,7 @@ class OfficeEngine {
       try { res = JSON.parse(r.result); } catch { continue; }
       const prov = res && res.provenance;
       if (!prov) continue;
-      const isAi = prov.source === 'openrouter_ai_draft' || prov.source === 'alibaba_qwen_draft';
+      const isAi = prov.source === 'openrouter_ai_draft' || prov.source === 'alibaba_qwen_draft' || prov.source === 'local_model_draft';
       const isFallback = !!prov.ai_fallback_error;
       if (!isAi && !isFallback) continue;
       const at = prov.ai_fallback_at || null;
@@ -2498,7 +2498,7 @@ class OfficeEngine {
       try {
         const res = JSON.parse(row.result);
         const prov = (res && res.provenance) || {};
-        if (prov.source === 'openrouter_ai_draft') { mode = 'ai'; model = prov.model || null; }
+        if (prov.source === 'openrouter_ai_draft' || prov.source === 'local_model_draft') { mode = 'ai'; model = prov.model || null; }
         else if (prov.ai_fallback_error) { mode = 'fixture_fallback'; ai_error = prov.ai_fallback_error; }
       } catch (_) { /* keep honest failure defaults */ }
     }

@@ -48,18 +48,14 @@ test('Gated OpenRouter AI provider: engine flow, client contracts, and owner-onl
   assert.ok(clientSrc.includes("max_price: { prompt: 0, completion: 0 }"), '0-cost enforcement must stay in the request body');
   assert.ok(clientSrc.includes("data_collection: 'deny'"), 'provider data collection must stay denied');
 
-  // Normalise line endings: the assertions below match multi-line template
-  // literals, and a Windows checkout (CRLF) would never match them.
+  // Normalise line endings: assertions match multi-line template literals, and a
+  // Windows checkout (CRLF) would never match them.
   const uiSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.js'), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(uiSrc.includes('officeRunAiStep'), 'UI must have an AI step handler');
-  assert.ok(uiSrc.includes('of-ai-step-btn'), 'UI must have the AI step button');
-  assert.ok(uiSrc.includes("body: { provider: 'openrouter', job_id: jobId }"), 'AI step must request the gated provider explicitly');
-  // The AI button must live inside the owner-only toolbar block (staff can never reach it)
-  const ownerBlockStart = uiSrc.indexOf("${isOwner() ? `\n          <div class=\"of-sec-head\">");
-  assert.ok(ownerBlockStart > 0, 'drafts toolbar owner block must exist');
-  const aiBtnIdx = uiSrc.indexOf('of-ai-step-btn');
-  const staffElseIdx = uiSrc.indexOf('مسودات المتابعة والتشغيل', ownerBlockStart);
-  assert.ok(aiBtnIdx > ownerBlockStart && aiBtnIdx < staffElseIdx, 'AI button must be inside the owner-only branch, before the staff branch');
+  // Owner decision: the AI draft-generation UI is retired entirely — the ERP
+  // runs on real data only. The gated engine pipeline below is still exercised
+  // directly by the unit flow.
+  assert.ok(!uiSrc.includes('officeRunAiStep') && !uiSrc.includes('of-ai-step-btn'), 'the AI step button must be gone from the UI');
+  assert.ok(!uiSrc.includes('officeOpenIdeasModal') && !uiSrc.includes('officeOpenAiSettings') && !uiSrc.includes('officeSmartSetup'), 'no AI UI surface may remain (ideas modal, settings, smart setup all retired)');
 
   /* ---------------- 2. Engine unit flow on isolated temp DB ---------------- */
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mavi-ai-provider-'));
@@ -195,6 +191,12 @@ const owner = makeActor('user:1', 'owner');
   const cfgSettings = require(path.join(ROOTP, 'src/openrouter-client')).createConfig({});
   assert.strictEqual(cfgSettings.summary().source, 'settings');
   cfgSettings.validate(); // must not throw
+
+  // J2. An explicit owner save WINS over a stale hosting env key — a dead env
+  //     credential once shadowed her fresh key and kept getting rejected.
+  const cfgBoth = require(path.join(ROOTP, 'src/openrouter-client')).createConfig({ OPENROUTER_API_KEY: 'sk-or-v1-stale-env-dead-0000000000' });
+  assert.strictEqual(cfgBoth.summary().source, 'settings', 'the owner-saved key beats the hosting env key');
+  assert.strictEqual(cfgBoth.summary().key_tail, '3456', 'the saved key is the one actually used');
   const jSet = engine.enqueue('content_draft', { product_id: 'DEMO-PUBLIC-01', channel: 'instagram' }, 'ai-settings-1', owner);
   const stepSet = await engine.runOnce({ provider: 'openrouter', jobId: jSet.id, transport: async (body, secret) => {
     assert.strictEqual(secret, 'settings-saved-key-123456', 'the settings-stored key must be used as the bearer secret');

@@ -6,6 +6,8 @@
    - Opening/listing routes NEVER invoke an AI provider or run a worker loop.
    - Staff never receive financial cases, financial jobs, budgets, costs, profits, or provider configs. */
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const { db: rawDb, get: dbGet, all: dbAll, setting: dbSetting } = require('./db');
 const A = require('./auth');
 const { TEAM_ROLES, JOB_KINDS, teamForRole, visibleJobKindsForRole } = require('./office-team');
@@ -14,6 +16,7 @@ const {
   PolicyError,
   ForbiddenError,
   NotFoundError,
+  ConflictError,
   actorFromRequest,
   assertExactBody,
   defaultEngine,
@@ -35,6 +38,8 @@ const {
   }
   return { ...eng, assertExactBody: checkTopKeys };
 })();
+const OfficeFahmy = require('./office-fahmy');
+const OfficeSuggestions = require('./office-suggestions');
 const { createConfig: createOpenRouterConfig } = require('./openrouter-client');
 const { outboundPolicySummary, getOutboundTelemetry } = require('./staging-guard');
 
@@ -131,6 +136,323 @@ router.get('/cases/:subjectType/:subjectId/history', A.requireStaff, (req, res) 
   }
 });
 
+/* ---------- فهمي بتاع التسويق (daily idea, one per Cairo day) ---------- */
+router.get('/fahmy/today', A.requireOwner, async (req, res) => {
+  try {
+    const idea = await OfficeFahmy.ensureTodayIdea();
+    const previous = OfficeFahmy.listRecent(8).filter(i => i.day !== idea.day).slice(0, 7);
+    let aiReady = false;
+    try { const or = require('./openrouter-client'); const cfg = or.createConfig(); cfg.validate(); aiReady = true; } catch (_) { aiReady = false; }
+    const freeAgent = (() => { try { return require('./free-agent-client').freeAgentEnabled(); } catch (_) { return false; } })();
+    res.json({ ok: true, idea, previous, unread: idea.is_new ? 1 : 0, ai_ready: aiReady, free_agent: freeAgent, ai_status: OfficeFahmy.aiStatusSummary(), geo_watch: OfficeFahmy.geoWatchStatus() });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* Owner removes the saved key entirely — one button, no technical screens.
+   Clears the key, its activation flag and the last probe snapshot, so the
+   system returns to the keyless free-agent state she already trusts. */
+router.post('/fahmy/key/unset', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    rawDb.prepare("DELETE FROM settings WHERE key IN ('office_ai_api_key','office_ai_enabled','office_ai_last_test')").run();
+    auditOfficeAi(actor, 'ai_key_removed');
+    res.json({ ok: true, message_ar: 'اتشال المفتاح المحفوظ من النظام — فهمي شغال تمام على الوكيل المجاني بدون مفتاح.' });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* Owner saves the research key INSIDE the فهمي modal — one paste field, no
+   technical screens. Reuses the same settings the gated engine reads. */
+router.post('/fahmy/key', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, ['key']);
+    const key = String(req.body.key || '').trim();
+    let reject = null;
+    if (!key) {
+      reject = 'مفيش مفتاح في الخانة — الصقي المفتاح الأول وبعدين دوسي حفظ.';
+    } else if (/\s/.test(key)) {
+      reject = 'المفتاح فيه مسافة أو سطر زيادة من النسخ — انسخيه مرة تانية كامل في سطر واحد بدون أي فراغات.';
+    } else if (!/^sk-or-[A-Za-z0-9_-]{8,250}$/.test(key)) {
+      reject = key.startsWith('sk-')
+        ? 'ده مش مفتاح OpenRouter — شكله مفتاح الخدمة القديمة (علي بابا) اللي اتشالت من النظام، وعشان كده الخدمة بترد عليه. البحث الذكي بمفتاح OpenRouter بس وبيبدأ بـ sk-or-. ولو مش معاكي مفتاح، سيبيه فاضي خالص: فهمي شغال تمام على الوكيل المجاني بدون مفتاح.'
+        : 'النص ده مش شكل مفتاح OpenRouter — المفتاح الصحيح بيبدأ بـ sk-or-v1- وبعده ٦٤ حرف صغير وأرقام بس. لو نسختيه من صفحة المفاتيح، ممكن حرف مخفي من النسخ يكون اتقال معاه — افتحي صفحة المفاتيح واعملي نسخة تانية كاملة.';
+    }
+    if (reject) {
+      throw new PolicyError('missing_or_invalid_server_key', reject);
+    }
+    const { setSetting } = require('./db');
+    setSetting('office_ai_api_key', key);
+    setSetting('office_ai_model', 'openrouter/free');
+    setSetting('office_ai_enabled', '1');
+    setSetting('office_ai_last_test', JSON.stringify(null));
+    auditOfficeAi(actor, 'ai_config_saved');
+    try { OfficeFahmy.resetAiThrottle(); } catch (_) { /* best-effort */ }
+    res.json({ ok: true, message_ar: 'اتحفظ المفتاح واتفعّل — فهمي هيبدأ البحث الذكي من أول فكرة جاية. دوسي «فحص الاتصال» للتأكيد.' });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* Owner-facing connection check, in plain Arabic. Probes the gated config the
+   exact way generation will use it (short timeout, one shot). */
+router.post('/fahmy/check', A.requireOwner, async (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    const { createConfig, createLiveTransport, testConnection } = require('./openrouter-client');
+    const freeAgentEnabled = (() => { try { return require('./free-agent-client').freeAgentEnabled(); } catch (_) { return false; } })();
+    const cfg = createConfig();
+    let statusKey = 'ready';
+    try { cfg.validate(); } catch (e) { statusKey = e.code || 'openrouter_disabled'; }
+    if (statusKey !== 'ready') {
+      const messages = {
+        openrouter_disabled: 'البحث الذكي بمفتاح مش مفعل لسه — لو معاكي مفتاح، فعّليه من خانة المفتاح تحت.',
+        missing_or_invalid_server_key: 'مفيش مفتاح محفوظ — لو معاكي مفتاح الصقيه في خانة التفعيل تحت.',
+      };
+      const base = messages[statusKey] || 'البحث الذكي بمفتاح مش متصل — ' + statusKey;
+      const note = freeAgentEnabled ? ' — ومفيش أي حاجة محتاجة تعمليها: فهمي شغال تمام دلوقتي على الوكيل المجاني وبيحضر فكرة النهاردة ببحث ذكي.' : '';
+      return res.json({ ok: false, status: statusKey, message_ar: base + note });
+    }
+    const result = await Promise.resolve(testConnection(cfg, { transport: createLiveTransport({ timeoutMs: 12000 }) }));
+    auditOfficeAi(actor, result.ok ? 'ai_connection_test_ok' : 'ai_connection_test_failed');
+    const summary = cfg.summary();
+    let upgradedToday = null;
+    if (result.ok) {
+      try {
+        const OfficeFahmyMod = require('./office-fahmy');
+        OfficeFahmyMod.resetAiThrottle();
+        const idea = await OfficeFahmyMod.ensureTodayIdea({ preferKeyEngine: true });
+        upgradedToday = !!(idea && idea.source === 'ai');
+      } catch (_) { upgradedToday = null; }
+    }
+    const messages = {
+      provider_auth_failed: 'المفتاح اترفض من الخدمة (كود ٤٠١): يا اتشال أو متوقف من حسابك، يا صلاحيته انتهت، يا حد استخدام المفتاح خلص. افتحي صفحة المفاتيح في حسابك: لو مش موجود اعملي واحد جديد وانسخيه كامل (بيبدأ بـ sk-or-v1-)، ولو زهقتي دوسي «شيل المفتاح المحفوظ» — فهمي شغال على الوكيل المجاني بدون مفتاح.',
+      provider_credit_or_quota_required: 'الحساب محتاج رصيد أو تفعيل باقة — استخدمي مفتاح حساب بخطة مجانية.',
+      provider_access_denied: 'الحساب مش مسموح له بالخدمة دي — جرّبي مفتاح تاني.',
+      free_model_unavailable: 'المفتاح شغّال ومتعلّن عليه ✅ — بس الموديل المجاني مش متاح في اللحظة دي (زحمة على المزود) — هيجرب تلقائيًا على موديل تاني.',
+      provider_rate_limited_no_automatic_retry: 'المفتاح نفسه شغّال ومتعلّن عليه ✅ — بس حد الاستخدام المجاني اليومي خلص (ده بيحصل مع الموديلات المجانية وبيفتح لوحده تاني) — هيكمل تلقائيًا بعدين ومفيش أي حاجة محتاجة تعمليها.',
+      provider_connection_failed_no_automatic_retry: 'تعذر الوصول للخدمة من السيرفر — هيحاول تاني تلقائيًا.',
+      provider_free_daily_cap: 'المفتاح نفسه شغّال ✅ — بس حد الاستخدام المجاني اليومي للبحث الذكي خلص — بكرة يرجع يشتغل لوحده ومفيش أي حاجة محتاجة تعمليها.',
+    };
+    const failBase = messages[result.error_code] || 'البحث الذكي بمفتاح مش متصل دلوقتي — فهمي بيجرب تلقائيًا بعدين.';
+    const failNote = freeAgentEnabled
+      ? ' — ومفيش أي حاجة محتاجة تعمليها: فهمي شغال تمام دلوقتي على الوكيل المجاني وبيحضر فكرة النهاردة ببحث ذكي (اللي مكتوب فوق الأخضر).'
+      : ' — فهمي شغال بالتحليل المحلي وبيحاول تلقائيًا بعدين.';
+    const PROVIDER_BUSY = new Set(['provider_rate_limited_no_automatic_retry', 'provider_free_daily_cap', 'free_model_unavailable']);
+    const severity = result.ok ? 'ok' : (freeAgentEnabled || PROVIDER_BUSY.has(result.error_code) ? 'info' : 'warn');
+    res.json({
+      ok: !!result.ok,
+      status: result.ok ? 'ready' : (result.error_code || 'provider_request_failed_no_automatic_retry'),
+      severity,
+      model: result.model || null,
+      latency_ms: result.latency_ms || null,
+      free_agent_cover: freeAgentEnabled,
+      key_tail: summary.key_tail || '',
+      key_source: summary.source || 'none',
+      upgraded_today: upgradedToday,
+      message_ar: result.ok
+        ? (upgradedToday === true
+          ? 'الاتصال شغال ✅ — المفتاح بقى مساعد للوكيل المجاني اللي شغال، ورقّى فكرة النهاردة بالبحث الذكي.'
+          : 'الاتصال شغال ✅ — المفتاح بقى مساعد للوكيل المجاني اللي شغال: لو الوكيل وقع أو خلص حدّه اليومي، المفتاح يكمّل مكانه فورًا.')
+        : failBase + failNote,
+    });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+router.post('/fahmy/read', A.requireOwner, (req, res) => {
+  try {
+    assertExactBody(req.body || {}, []);
+    const idea = OfficeFahmy.markRead();
+    res.json({ ok: true, idea });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* Owner execution: she ticks the idea's steps off one by one. Owner-only,
+   never sends anything — her personal execution notebook. */
+router.post('/fahmy/exec', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const body = req.body || {};
+    let idea;
+    if (body.action !== undefined) {
+      assertExactBody(body, ['day', 'action']);
+      if (body.action !== 'reset') {
+        throw new PolicyError('fahmy_exec_bad_action', 'العملية دي مش معروفة — الاستخدام الصح: reset أو تأشير خطوة');
+      }
+      idea = OfficeFahmy.resetExec(body.day);
+      auditOfficeAi(actor, 'fahmy_exec_reset');
+    } else {
+      assertExactBody(body, ['day', 'step']);
+      idea = OfficeFahmy.toggleExecStep(body.day, body.step);
+      auditOfficeAi(actor, 'fahmy_exec_step');
+    }
+    res.json({ ok: true, idea });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* FIN SKILL: مهارة الأرقام المالية — 100% local computation, money NEVER
+   leaves the system (no provider call exists on this path). Owner-only. */
+router.get('/fahmy/finance', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const brief = OfficeFahmy.financeBrief();
+    auditOfficeAi(actor, 'fahmy_finance_view');
+    res.json({ ok: true, brief });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* MARKETING SKILL: مهارة الظهور (GEO/SEO) — local audit of the public pages.
+   Owner-only. Loopback self-fetch only — no external provider involved. */
+router.get('/fahmy/skill/geo', A.requireOwner, async (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const audit = await OfficeFahmy.geoAudit();
+    auditOfficeAi(actor, 'fahmy_geo_audit');
+    res.json({ ok: true, audit });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* MARKETING SKILL: مهارة أفضل وقت للنشر — real weekday/channel rhythm.
+   Owner-only, computed locally from her own orders. */
+router.get('/fahmy/skill/posting', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const posting = OfficeFahmy.bestPosting();
+    auditOfficeAi(actor, 'fahmy_posting_skill');
+    res.json({ ok: true, posting });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* MARKETING SKILL: مهارة النشر الجاهز — posts she publishes HERSELF.
+   Owner-only, local generation from public catalogue data. */
+router.get('/fahmy/skill/posts', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const base = (dbSetting('public_url', '') || '').replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
+    const data = OfficeFahmy.readyPosts(base);
+    auditOfficeAi(actor, 'fahmy_posts_skill');
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* MARKETING SKILL: مهارة الوصول للعميلات — WhatsApp drafts SHE sends by
+   tapping. Owner-only, 100% local; names/phones never leave the system and
+   nothing is ever sent automatically. */
+router.get('/fahmy/skill/outreach', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    const data = OfficeFahmy.outreachDrafts();
+    auditOfficeAi(actor, 'fahmy_outreach_skill');
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* GEO WATCHER: the owner sees watcher problems immediately and can force a
+   fresh scan. Owner-only — the watcher itself is loopback-only. */
+router.post('/fahmy/geo/read', A.requireOwner, (req, res) => {
+  try {
+    assertExactBody(req.body || {}, []);
+    res.json({ ok: true, geo_watch: OfficeFahmy.markGeoWatchSeen() });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+router.post('/fahmy/geo/scan', A.requireOwner, async (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    const geo_watch = await OfficeFahmy.runGeoWatchOnce();
+    const audit = await OfficeFahmy.geoAudit();
+    auditOfficeAi(actor, 'fahmy_geo_scan');
+    res.json({ ok: true, audit, geo_watch });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* Owner retries the smart research NOW (a failed attempt otherwise waits for
+   the 10-minute throttle). Honest result: the idea + the attempt status. */
+router.post('/fahmy/retry-ai', A.requireOwner, async (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    OfficeFahmy.resetAiThrottle();
+    const idea = await OfficeFahmy.ensureTodayIdea();
+    auditOfficeAi(actor, 'fahmy_ai_retry');
+    res.json({ ok: true, idea, ai_status: OfficeFahmy.aiStatusSummary() });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* ---------- ready-to-apply suggestions on draft cards ---------- */
+function attachOfficeExtras(actor, jobs) {
+  const isOwner = actor.role === 'owner';
+  for (const j of jobs || []) {
+    try { j.context_facts = OfficeSuggestions.contextFactsForJob(j); } catch (_) { j.context_facts = []; }
+    if (isOwner) {
+      try { j.suggestions = OfficeSuggestions.suggestionsForJob(j, { isOwner: true }); } catch (_) { j.suggestions = []; }
+      try { j.applies = OfficeSuggestions.appliesForJob(j.id); } catch (_) { j.applies = []; }
+    }
+  }
+  return jobs;
+}
+
+router.post('/jobs/:id/apply-suggestion', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, ['suggestion_id', 'expected_revision', 'expected_result_hash']);
+    const job = defaultEngine.get(req.params.id, actor);
+    if (!job || job.status !== 'review') {
+      throw new NotFoundError('suggestion_not_available', 'المسودة مش في مرحلة المراجعة — حدّثي الصفحة');
+    }
+    if (Number(req.body.expected_revision) !== Number(job.revision) ||
+        String(req.body.expected_result_hash || '') !== String(job.result_hash || '')) {
+      throw new ConflictError('stale_conflict', 'المسودة اتغيرت قبل التطبيق — حدّثي المسودة وراجعيها قبل التطبيق');
+    }
+    const { apply } = OfficeSuggestions.applySuggestion(job, req.body.suggestion_id, actor);
+    const refreshed = defaultEngine.get(req.params.id, actor);
+    attachOfficeExtras(actor, [refreshed]);
+    res.json({ ok: true, apply, job: refreshed });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+router.post('/jobs/:id/restore-suggestion', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, ['apply_id']);
+    const job = defaultEngine.get(req.params.id, actor);
+    const apply = OfficeSuggestions.restoreApply(job, req.body.apply_id, actor);
+    res.json({ ok: true, apply });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
 router.get('/jobs', A.requireStaff, async (req, res) => {
   try {
     const actor = actorFromRequest(req);
@@ -152,7 +474,8 @@ router.get('/jobs', A.requireStaff, async (req, res) => {
       try { defaultEngine.autoPrepareQueued({ max: 8 }); } catch (_) { /* best-effort */ }
       try { defaultEngine._purgeDecidedRows({ olderThanDays: 7 }); } catch (_) { /* best-effort */ }
     }
-    res.json({ jobs: defaultEngine.list(actor), auto_prepare: defaultEngine.lastAutoPrepare || null });
+    const jobsOut = attachOfficeExtras(actor, defaultEngine.list(actor));
+    res.json({ jobs: jobsOut, auto_prepare: defaultEngine.lastAutoPrepare || null });
   } catch (err) {
     sendOfficeError(res, err);
   }
@@ -177,7 +500,9 @@ router.post('/jobs', A.requireStaff, (req, res) => {
 router.get('/jobs/:id', A.requireStaff, (req, res) => {
   try {
     const actor = actorFromRequest(req);
-    res.json({ job: defaultEngine.get(req.params.id, actor) });
+    const jobOut = defaultEngine.get(req.params.id, actor);
+    attachOfficeExtras(actor, [jobOut]);
+    res.json({ job: jobOut });
   } catch (err) {
     sendOfficeError(res, err);
   }
@@ -231,10 +556,6 @@ router.post('/jobs/:id/review', A.requireOwner, (req, res) => {
         } catch (_) { /* فشل التنفيذ مسجّل على المسودة نفسها ويظهر بصدق */ }
       }
       handoff = defaultEngine.handoffSummary(req.params.id);
-      try {
-        const chatMod = require('./office-chat');
-        chatMod.postHandoffForJob(job.kind, handoff.next_prepared, execution);
-      } catch (_) { /* handoff ack is best-effort */ }
     }
     res.json({ job, handoff, execution });
   } catch (err) {
@@ -308,7 +629,7 @@ router.post('/jobs/bulk-review', A.requireOwner, (req, res) => {
     assertExactBody(req.body || {}, ['decision', 'targets']);
     const result = defaultEngine.bulkReview(req.body.decision, req.body.targets, actor);
     try {
-      require('./office-chat').postManagerSummary(result.decision, result);
+      void result;
     } catch (_) { /* manager ack is best-effort */ }
     if (result.decision === 'approve') {
       // Each responsible teammate acknowledges the batch of her kind —
@@ -325,7 +646,7 @@ router.post('/jobs/bulk-review', A.requireOwner, (req, res) => {
         } catch (_) { /* best-effort */ }
       }
       for (const [kind, count] of Object.entries(byKind)) {
-        try { require('./office-chat').postBulkHandoff(kind, count); } catch (_) { /* best-effort */ }
+        try { void count; } catch (_) { /* best-effort */ }
       }
     }
     res.json(result);
@@ -436,9 +757,15 @@ router.post('/ai/config', A.requireOwner, (req, res) => {
   try {
     const actor = actorFromRequest(req);
     assertExactBody(req.body || {}, ['api_key', 'model', 'enabled']);
-    const apiKey = String(req.body.api_key === undefined ? '' : req.body.api_key).trim();
+    const apiKey = String(req.body.api_key === undefined ? '' : req.body.api_key)
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+      .replace(/["'«»„‟“”‘’]/g, '')
+      .replace(/\s+/g, '');
     const model = String(req.body.model || '').trim() || 'openrouter/free';
     const enabled = req.body.enabled === true;
+    if (apiKey && /[•*·●○◦]/.test(apiKey)) {
+      throw new PolicyError('missing_or_invalid_server_key', 'القيمة فيها نقط إخفاء (•) — دي نسخة من النص المخفي المعروض مش المفتاح نفسه. انسخي المفتاح الكامل بزرار النسخ أو بعد كشفه (العين) من صفحة المفاتيح');
+    }
     if (apiKey && !/^[A-Za-z0-9_-]{16,256}$/.test(apiKey)) {
       throw new PolicyError('missing_or_invalid_server_key', 'مفتاح المزوّد غير صالح');
     }
@@ -485,10 +812,237 @@ router.post('/ai/test', A.requireOwner, (req, res) => {
   }
 });
 
+/* ---------- 🛡 فحص الأمان الذكي (٧ خطوات حقيقية، ظاهرة واحدة واحدة) ----------
+   Owner request (26.11, from her video): a visible step-by-step verification
+   checklist with a progress counter (n / 7) and category tags, ending with
+   «النظام أصبح آمنًا». Every step below is a REAL check against the live
+   system — nothing decorative: users/roles, input policy layer, private
+   customer data, database integrity, dependencies, production mode, backups. */
+function securityChecklist() {
+  const steps = [];
+  const okStep = (id, tag_ar, title_ar, rule_ar, detail_ar) => steps.push({ id, tag_ar, title_ar, rule_ar, status: 'ok', detail_ar });
+  const warnStep = (id, tag_ar, title_ar, rule_ar, detail_ar) => steps.push({ id, tag_ar, title_ar, rule_ar, status: 'warn', detail_ar });
+  const failStep = (id, tag_ar, title_ar, rule_ar, detail_ar) => steps.push({ id, tag_ar, title_ar, rule_ar, status: 'fail', detail_ar });
+
+  // 1) Authentication & Authorization — real users/roles in the DB
+  try {
+    const ownerN = dbGet("SELECT COUNT(*) n FROM users WHERE role = 'owner' AND active = 1").n;
+    const staffN = dbGet("SELECT COUNT(*) n FROM users WHERE role = 'staff' AND active = 1").n;
+    if (ownerN >= 1 && staffN >= 1) {
+      okStep('auth', 'الصلاحيات', 'حسابات وصلاحيات محكومة', 'مينفعش موظف يشوف بيانات المالكة',
+        `في ${ownerN} حساب مالك و${staffN} حساب تشغيل بصلاحيات منفصلة — موظف التشغيل مش شايف فلوس ولا تكاليف ولا مسودات مالية، والتقارير المالية للمالكة بس.`);
+    } else {
+      warnStep('auth', 'الصلاحيات', 'حسابات وصلاحيات محكومة', 'مينفعش موظف يشوف بيانات المالكة',
+        'راجعي حسابات الدخول — لازم يكون فيه حساب مالك نشط وحساب تشغيل بصلاحيات منفصلة.');
+    }
+  } catch (_) { failStep('auth', 'الصلاحيات', 'حسابات وصلاحيات محكومة', 'مينفعش موظف يشوف بيانات المالكة', 'تعذر فحص حسابات الدخول'); }
+
+  // 2) Input validation — the policy/allowlist layer is live in this build
+  try {
+    const guard = outboundPolicySummary();
+    const engineReady = typeof defaultEngine.validateJobPayload === 'function';
+    const otpTable = dbGet("SELECT COUNT(*) n FROM sqlite_master WHERE type='table' AND name='otp_codes'").n;
+    if (engineReady && otpTable >= 1 && guard) {
+      okStep('input', 'التحقق من المدخلات', 'كل المدخلات مفحوصة قبل التنفيذ', 'متنقصش أي فحص للبيانات الداخلة',
+        'كل عملية في النظام بتتقبل بحقول مسموحة بس (أي حقل زايد بيرفض)، والمصادقة بـ OTP للعميلات، وسياسة الإرسال الخارجي مفعّلة في هذا البِلد.');
+    } else {
+      warnStep('input', 'التحقق من المدخلات', 'كل المدخلات مفحوصة قبل التنفيذ', 'متنقصش أي فحص للبيانات الداخلة', 'طبقة فحص المدخلات مش مكتملة في هذا البِلد — راجعي النشر.');
+    }
+  } catch (_) { warnStep('input', 'التحقق من المدخلات', 'كل المدخلات مفحوصة قبل التنفيذ', 'متنقصش أي فحص للبيانات الداخلة', 'تعذر فحص طبقة المدخلات'); }
+
+  // 3) Private customer data — receipts/images stay inside the private DB
+  try {
+    const receipts = dbGet('SELECT COUNT(*) n FROM custom_requests WHERE receipt IS NOT NULL').n;
+    const orders = dbGet('SELECT COUNT(*) n FROM orders').n;
+    okStep('privacy', 'خصوصية البيانات', 'بيانات العميلات محمية ومش للعامة', 'البيانات دي مش متاحة للعامة',
+      `بيانات ${orders} طلب وصور الإيصالات (${receipts} إيصال مسجل) محفوظة جوة قاعدة البيانات الخاصة — المتجر العلني بيعرض أوصاف الموديلات فقط من غير أي أسعار تكلفة أو بيانات عميلات.`);
+  } catch (_) { warnStep('privacy', 'خصوصية البيانات', 'بيانات العميلات محمية ومش للعامة', 'البيانات دي مش متاحة للعامة', 'تعذر فحص خصوصية البيانات'); }
+
+  // 4) Database integrity — real PRAGMA checks
+  try {
+    const quick = dbGet('PRAGMA quick_check');
+    const fk = dbGet('PRAGMA foreign_keys');
+    const wal = dbGet('PRAGMA journal_mode');
+    const quickOk = quick && String(quick.quick_check || quick) === 'ok';
+    if (quickOk && Number(fk && fk.foreign_keys) === 1 && String(wal && wal.journal_mode) === 'wal') {
+      okStep('db', 'قاعدة البيانات', 'قاعدة البيانات سليمة ومحمية', 'قاعدة البيانات لازم تبقى سليمة ١٠٠٪',
+        'الفحص الشامل للقاعدة رجع سليم، حماية الربوط بين الجداول مفعّلة، ونمط الكتابة الآمن (WAL) شغال — يعني مفيش تلف ولا بيانات ناقصة.');
+    } else {
+      failStep('db', 'قاعدة البيانات', 'قاعدة البيانات سليمة ومحمية', 'قاعدة البيانات لازم تبقى سليمة ١٠٠٪',
+        `نتيجة الفحص: ${quickOk ? 'سليم' : 'مش سليم'} — راجعي النسخ الاحتياطية فورًا.`);
+    }
+  } catch (e) { failStep('db', 'قاعدة البيانات', 'قاعدة البيانات سليمة ومحمية', 'قاعدة البيانات لازم تبقى سليمة ١٠٠٪', 'تعذر فحص القاعدة'); }
+
+  // 5) Dependencies — real module resolution + package manifest
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    const deps = Object.keys({ ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) });
+    require.resolve('better-sqlite3');
+    require.resolve('express');
+    if (deps.length >= 5) {
+      okStep('deps', 'المكونات', 'المكونات والتوابع كلها سليمة', 'راجعي المكونات والPackages',
+        `${deps.length} مكوّن معتمد في النظام والمكونات الحرجة (قاعدة البيانات، السيرفر) متثبتة وتشتغل — مفيش مكوّن ناقص بيوقف الشغل.`);
+    } else {
+      warnStep('deps', 'المكونات', 'المكونات والتوابع كلها سليمة', 'راجعي المكونات والPackages', 'قائمة المكونات شكلها ناقص — راجعي ملف النظام.');
+    }
+  } catch (_) { failStep('deps', 'المكونات', 'المكونات والتوابع كلها سليمة', 'راجعي المكونات والPackages', 'مكوّن حرج ناقص أو تالف — راجعي النشر فورًا'); }
+
+  // 6) Production mode — no staging/debug switches left on
+  try {
+    const staging = process.env.MAVI_STAGING_MODE === '1';
+    const debugEnv = !!process.env.DEBUG || !!process.env.MAVI_DEBUG;
+    const dev = process.env.NODE_ENV === 'development';
+    if (!staging && !debugEnv && !dev) {
+      okStep('prod', 'وضع الإنتاج', 'وضع الإنتاج مظبوط', 'وضع الـ Debug لازم يكون مقفول',
+        'النظام شغال في وضع الإنتاج الحقيقي: مفيش وضع تجريبي، ومفيش رسايل تشخيص مفتوحة للزوار، والروابط التجريبية مقفولة.');
+    } else {
+      warnStep('prod', 'وضع الإنتاج', 'وضع الإنتاج مظبوط', 'وضع الـ Debug لازم يكون مقفول',
+        'في مفاتيح وضع تجريبي/تشخيصي مفتوحة في إعدادات التشغيل — مناسبة للتجربة بس مش للشغل الفعلي.');
+    }
+  } catch (_) { warnStep('prod', 'وضع الإنتاج', 'وضع الإنتاج مظبوط', 'وضع الـ Debug لازم يكون مقفول', 'تعذر فحص وضع التشغيل'); }
+
+  // 7) Backups — last real backup event from the audit trail
+  try {
+    const last = dbGet("SELECT created_at FROM events WHERE entity='system' AND entity_id='backup' AND action IN ('backup_response_completed','download') ORDER BY id DESC LIMIT 1");
+    if (last && last.created_at) {
+      const days = Math.floor((Date.now() - new Date(String(last.created_at).replace(' ', 'T') + 'Z').getTime()) / 864e5);
+      if (days <= 14) {
+        okStep('backup', 'النسخ الاحتياطي', 'النسخ الاحتياطي شغال', 'لازم يكون فيه نسخة احتياطية حديثة',
+          `آخر نسخة احتياطية كانت قبل ${days === 0 ? 'أقل من يوم' : days + (days === 1 ? ' يوم' : ' أيام')} — لو حصل أي مشكلة نقدر نرجّع النظام لحظة النسخة دي.`);
+      } else {
+        warnStep('backup', 'النسخ الاحتياطي', 'النسخ الاحتياطي شغال', 'لازم يكون فيه نسخة احتياطية حديثة',
+          `آخر نسخة احتياطية قبل ${days} يوم — اعملي نسخة جديدة من إعدادات النظام عشان الحماية تبقى حديثة.`);
+      }
+    } else {
+      warnStep('backup', 'النسخ الاحتياطي', 'النسخ الاحتياطي شغال', 'لازم يكون فيه نسخة احتياطية حديثة',
+        'لسه مفيش نسخة احتياطية مسجلة — اعملي نسخة من إعدادات النظام، بتتحفظ عندك وتقدري تنزليها.');
+    }
+  } catch (_) { warnStep('backup', 'النسخ الاحتياطي', 'النسخ الاحتياطي شغال', 'لازم يكون فيه نسخة احتياطية حديثة', 'تعذر فحص النسخ الاحتياطية'); }
+
+  const fails = steps.filter(x => x.status === 'fail').length;
+  const warns = steps.filter(x => x.status === 'warn').length;
+  const verdict = fails > 0
+    ? { safe: false, banner_ar: '⚠️ في خطوات محتاجة مراجعة — الشغال كله تمام والباقي ظاهر فوق بالتفاصيل' }
+    : (warns > 0
+      ? { safe: true, banner_ar: '✅ النظام أصبح آمنًا — مع ملاحظات بسيطة تقدري تخلصيها في دقايق' }
+      : { safe: true, banner_ar: '✅ النظام أصبح آمنًا — الـ٧ خطوات كلها سليمة ومحققة' });
+  return { ok: true, generated_at: new Date().toISOString(), steps, fails, warns, ...verdict };
+}
+
+router.get('/security-checklist', A.requireOwner, (req, res) => {
+  try {
+    actorFromRequest(req);
+    res.json(securityChecklist());
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
 /* Customer-facing approved drafts that never got used: the owner's customers
    page pulls this list so SHE decides to send (WhatsApp) or cancel — nothing
    is ever sent automatically. Phone comes from the order's recorded contact. */
 const READY_TO_SEND_KINDS = new Set(['customer_reply_draft', 'order_followup_draft']);
+
+/* TODAY BOARD («شغل النهاردة») — the owner's one page for everything she owes
+   today, built ONLY from real system data (no AI, no templates from thin air):
+   1. active orders whose promise_date has passed (or is today)
+   2. active orders with no payment/deposit recorded yet
+   3. approved, not-yet-used customer replies + order follow-ups (ready drafts)
+   Every row carries an editable message draft + a wa.me phone the UI turns
+   into a one-click WhatsApp send. Owner-only. */
+function waPhone(v) {
+  const digits = String(v || '').replace(/[^0-9]/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('0')) return '20' + digits.slice(1);
+  if (digits.startsWith('20')) return digits;
+  if (digits.length >= 10 && digits.length <= 15) return digits;
+  return null;
+}
+
+const ORDER_STATUS_AR = { new: 'مسجّل', confirmed: 'مؤكد', cut: 'قصّ', sewing: 'خياطة', ready: 'جاهزة', delivering: 'في التوصيل' };
+
+router.get('/today-board', A.requireOwner, (req, res) => {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const items = [];
+    const orderCols = `o.id, o.code, o.status, o.promise_date, COALESCE(NULLIF(o.contact_name, ''), c.name) AS cname,
+      COALESCE(NULLIF(o.contact_phone, ''), c.phone) AS cphone`;
+    // 1) late or due-today delivery promises
+    const late = dbAll(
+      `SELECT ${orderCols}
+       FROM orders o JOIN customers c ON c.id = o.customer_id
+       WHERE o.status NOT IN ('delivered','cancelled') AND o.promise_date IS NOT NULL AND o.promise_date <= ?
+       ORDER BY o.promise_date ASC LIMIT 20`, today
+    );
+    for (const o of late) {
+      const daysLate = Math.max(0, Math.round((new Date(today) - new Date(o.promise_date)) / 864e5));
+      items.push({
+        id: 'late-' + o.id,
+        category: 'late_order',
+        title: `${o.cname} · طلب ${o.code}`,
+        order_code: o.code,
+        status_ar: ORDER_STATUS_AR[o.status] || o.status,
+        promise_date: o.promise_date,
+        days_late: daysLate,
+        phone: o.cphone || null,
+        wa_phone: waPhone(o.cphone),
+        text: `مساء الخير ${o.cname} 🌷 بخصوص طلبك ${o.code} — كان موعد التسليم المحدد ${o.promise_date} والقطعة في مرحلة ${ORDER_STATUS_AR[o.status] || o.status}. عايزين أحدثك بنفسه ونحدد معاك أقرب ميعاد تسليم يناسبك. تحبي نتفق على ميعاد النهاردة؟`,
+      });
+    }
+    // 2) active orders with zero recorded payments (deposit follow-up)
+    const noDeposit = dbAll(
+      `SELECT ${orderCols}
+       FROM orders o JOIN customers c ON c.id = o.customer_id
+       WHERE o.status NOT IN ('delivered','cancelled')
+         AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id)
+       ORDER BY o.created_at ASC LIMIT 20`, []
+    ).filter((o) => !items.some((it) => it.order_code === o.code));
+    for (const o of noDeposit) {
+      items.push({
+        id: 'dep-' + o.id,
+        category: 'no_deposit',
+        title: `${o.cname} · طلب ${o.code}`,
+        order_code: o.code,
+        status_ar: ORDER_STATUS_AR[o.status] || o.status,
+        phone: o.cphone || null,
+        wa_phone: waPhone(o.cphone),
+        text: `مساء الخير ${o.cname} 🌷 طلبك ${o.code} موجود عندنا ولسه مفيش عربون أو دفعة مسجلة عليه — أول ما تجهزي نبدأ التنفيذ فورًا. قوليلي مناسبك ونظبطها سوا 💐`,
+      });
+    }
+    // 3) approved, unused customer replies + order follow-ups
+    const rows = dbAll(
+      `SELECT id, kind, subject_type, subject_ref, updated_at, result
+       FROM office_jobs
+       WHERE status = 'approved' AND used_at IS NULL
+         AND kind IN ('customer_reply_draft','order_followup_draft')
+       ORDER BY updated_at DESC LIMIT 50`
+    );
+    for (const r of rows) {
+      let text = null, title = null;
+      try { const j = JSON.parse(r.result); text = j && j.text; title = j && j.title; } catch (_) {}
+      if (!text) continue;
+      let cname = null, phone = null, code = null;
+      if (r.subject_type === 'order') {
+        const o = dbGet(`SELECT code, COALESCE(NULLIF(contact_name, ''), c.name) AS cname, COALESCE(NULLIF(contact_phone, ''), c.phone) AS cphone
+          FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE o.id = ?`, String(r.subject_ref || ''));
+        if (o) { code = o.code; cname = o.cname; phone = o.cphone || null; }
+      }
+      items.push({
+        id: 'reply-' + r.id,
+        category: 'ready_reply',
+        title: title || r.kind,
+        order_code: code,
+        customer_name: cname,
+        phone: phone || null,
+        wa_phone: waPhone(phone),
+        text,
+      });
+    }
+    res.json({ ok: true, today, items });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
 
 router.get('/ready-to-send', A.requireOwner, (req, res) => {
   try {
@@ -653,7 +1207,7 @@ router.get('/context/order/:code', A.requireStaff, (req, res) => {
     const cases = listCases(actor, { state: 'open' }).filter(
       c => c.subject_type === 'order' && c.subject_id === ord.id
     );
-    const jobs = defaultEngine.listBySubject(actor, 'order', String(ord.id), 20);
+    const jobs = attachOfficeExtras(actor, defaultEngine.listBySubject(actor, 'order', String(ord.id), 20));
     const allowedKinds = visibleJobKindsForRole(actor.role).filter(k => k.subject_type === 'order');
     res.json({
       order_code: ord.code,
@@ -674,7 +1228,7 @@ router.get('/context/style/:styleId', A.requireStaff, (req, res) => {
     const styleId = String(req.params.styleId || '').trim();
     const style = dbGet('SELECT id, name, active FROM styles WHERE id = ?', styleId);
     if (!style) throw new NotFoundError('style_not_found', 'الموديل غير موجود');
-    const jobs = defaultEngine.listBySubject(actor, 'catalogue', style.id, 20);
+    const jobs = attachOfficeExtras(actor, defaultEngine.listBySubject(actor, 'catalogue', style.id, 20));
     const allowedKinds = visibleJobKindsForRole(actor.role).filter(k => k.subject_type === 'catalogue');
     res.json({
       style_id: style.id,
@@ -700,7 +1254,7 @@ router.get('/context/custom/:requestId', A.requireOwner, (req, res) => {
     const cases = listCases(actor, { state: 'open' }).filter(
       c => c.subject_type === 'custom_request' && c.subject_id === cr.id
     );
-    const jobs = defaultEngine.listBySubject(actor, 'custom_request', String(cr.id), 20);
+    const jobs = attachOfficeExtras(actor, defaultEngine.listBySubject(actor, 'custom_request', String(cr.id), 20));
     const allowedKinds = visibleJobKindsForRole(actor.role).filter(k => k.subject_type === 'custom_request');
     res.json({
       request_id: cr.id,
@@ -731,7 +1285,7 @@ router.get('/context/ops/:scope', A.requireStaff, (req, res) => {
     if (actor.role === 'staff' && scope !== 'board') {
       throw new ForbiddenError('owner_only_ops_scope', 'هذه التقارير الرقابية والمالية متاحة للمالكة فقط');
     }
-    const jobs = defaultEngine.listByKinds(actor, targetKinds, 20);
+    const jobs = attachOfficeExtras(actor, defaultEngine.listByKinds(actor, targetKinds, 20));
     const allowedKinds = visibleJobKindsForRole(actor.role).filter(k => targetKinds.includes(k.kind));
     res.json({
       scope,

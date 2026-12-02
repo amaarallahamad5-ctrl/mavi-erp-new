@@ -11,7 +11,7 @@
    statically imports AI_SUPPORTED_KINDS from here, and PolicyError is extended
    at class-definition time. Lazy requires keep the cycle impossible. */
 const { isStagingMode, recordOutboundTelemetry } = require('./staging-guard');
-const { setting, run } = require('./db');
+const { setting, run, run: dbRun } = require('./db');
 
 // Standalone provider error (same shape as the engine's PolicyError: code + HTTP status).
 class ProviderError extends Error {
@@ -30,18 +30,17 @@ const MAX_BYTES = 65536;
 
 function createConfig(env = process.env) {
   const staging = env.MAVI_STAGING_MODE === '1' || isStagingMode();
-  // Key/model/enabled can come from the hosting environment (highest priority)
-  // or from the owner-only office AI settings stored in the ERP database, so
-  // the owner can activate the free provider without touching hosting config.
-  const settingsKey = String(setting('office_ai_api_key') || '');
+  // Key/model/enabled can come from the owner-only office AI settings stored in
+  // the ERP database (HIGHEST priority — an explicit owner action must always
+  // beat a stale hosting env var, which once shadowed her fresh key and kept
+  // the engine rejecting a dead credential), or fall back to the hosting
+  // environment as a bootstrap default.
+  const settingsKey = String(setting('office_ai_api_key') || '').trim();
   const settingsModel = String(setting('office_ai_model') || '').trim();
   const settingsEnabled = setting('office_ai_enabled') === '1';
-  const rawKey = typeof env.OPENROUTER_API_KEY === 'string' && env.OPENROUTER_API_KEY
-    ? env.OPENROUTER_API_KEY
-    : settingsKey;
-  const source = typeof env.OPENROUTER_API_KEY === 'string' && env.OPENROUTER_API_KEY
-    ? 'env'
-    : (settingsKey ? 'settings' : 'none');
+  const envKey = typeof env.OPENROUTER_API_KEY === 'string' ? env.OPENROUTER_API_KEY.trim() : '';
+  const rawKey = settingsKey || envKey;
+  const source = settingsKey ? 'settings' : (envKey ? 'env' : 'none');
   const enabled = !staging && (env.MAVI_OPENROUTER_ENABLED === '1' || (settingsEnabled && !!rawKey));
   const model = typeof env.OPENROUTER_MODEL === 'string' && env.OPENROUTER_MODEL.trim()
     ? env.OPENROUTER_MODEL.trim()
@@ -337,11 +336,14 @@ function parseResponse(status, rawBuffer, secret, fallbackModel = null) {
       throw new Error('bad_finish');
     }
     if (typeof msg.content !== 'string') throw new Error('bad_content');
+    // Nemotron-style hybrid thinkers may wrap the answer in <think>...</think>
+    // reasoning blocks — strip them so JSON extraction sees clean content.
+    const bareContent = msg.content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
     const truncCode = choice.finish_reason === 'length' ? 'provider_reply_truncated' : 'invalid_or_incomplete_draft_response';
     try {
-      draft = JSON.parse(msg.content);
+      draft = JSON.parse(bareContent);
     } catch (_) {
-      const extracted = extractJsonObject(msg.content);
+      const extracted = extractJsonObject(bareContent);
       if (!extracted) throw new ProviderError(truncCode);
       try {
         draft = JSON.parse(extracted);
@@ -432,11 +434,16 @@ async function generateSyntheticTest(config, options = {}) {
    HTTP error statuses are mapped by parseResponse's error table. */
 function createLiveTransport({ timeoutMs = 20000 } = {}) {
   const https = require('https');
-  return function liveTransport(body, secret, { host, path } = {}) {
+  return function liveTransport(body, secret, { host, path, port, scheme } = {}) {
+    // scheme 'http' serves the owner's local Docker Model Runner on localhost;
+    // every cloud provider keeps the default https.
+    const mod = scheme === 'http' ? require('http') : https;
     return new Promise((resolve, reject) => {
       const payload = Buffer.from(JSON.stringify(body), 'utf8');
-      const req = https.request(
-        { host, path, method: 'POST', timeout: timeoutMs },
+      const reqOpts = { host, path, method: 'POST', timeout: timeoutMs };
+      if (port) reqOpts.port = port;
+      const req = mod.request(
+        reqOpts,
         (res) => {
           const chunks = [];
           let total = 0;
@@ -466,6 +473,10 @@ function createLiveTransport({ timeoutMs = 20000 } = {}) {
       );
       req.setHeader('Content-Type', 'application/json');
       req.setHeader('Authorization', 'Bearer ' + secret);
+      // Optional per-provider-docs attribution headers (openrouter.ai/docs):
+      // they only affect app ranking on their site, never the request itself.
+      req.setHeader('X-OpenRouter-Title', 'MAVI ERP');
+      if (process.env.PUBLIC_ORIGIN) req.setHeader('HTTP-Referer', String(process.env.PUBLIC_ORIGIN).slice(0, 200));
       req.setHeader('Content-Length', payload.length);
       req.on('timeout', () => {
         req.destroy(new ProviderError('provider_connection_failed_no_automatic_retry'));
@@ -498,7 +509,7 @@ async function generateMarketingDraft(config, options = {}) {
   let parsed;
   try {
     parsed = await config.useKey(async (secret) => {
-      const { status, raw } = await options.transport(body, secret, { host: config.host || HOST, path: config.path || PATH });
+      const { status, raw } = await options.transport(body, secret, { host: config.host || HOST, path: config.path || PATH, port: config.port, scheme: config.scheme });
       return parseResponse(status, raw, secret, model);
     });
   } catch (err) {
@@ -526,6 +537,202 @@ async function generateMarketingDraft(config, options = {}) {
     request_attempts: 1,
     production_connected: true,
   };
+}
+
+/* فهمي بتاع التسويق — the owner's ONE daily idea, researched by the AI provider
+   over REAL system data. Owner decision (26.11): «المشغل الأساسي بتاع فهمي
+   يكون الذكاء الاصطناعي ويطلع نتايج قوية بعد بحث».
+   - input: the engine-built brief (aggregates, order/style codes, dates,
+     stages) — NO customer names, NO phones, NO measurements, NO money
+   - output: strict JSON { title, body, steps } in plain Arabic; every number
+     must come from the provided data (the model is told, and the local layer
+     validates shape/lengths); zero provider-speak reaches the owner
+   - same contract as the marketing drafts: one-shot transport, no retries,
+     free models only, human (the owner) decides everything. */
+function buildFahmyBody(brief, model, steer = null) {
+  if (
+    model !== 'openrouter/free' &&
+    !/^[a-z0-9][a-z0-9._-]{0,79}\/[a-z0-9][a-z0-9._-]{0,119}:free$/.test(String(model || ''))
+  ) {
+    throw new ProviderError('only_free_model_ids_are_allowed');
+  }
+  if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
+    throw new ProviderError('invalid_fahmy_brief');
+  }
+  const steerLabel = steer && typeof steer.label === 'string' ? steer.label.slice(0, 120) : '';
+  const steerHint = steer && typeof steer.hint === 'string' ? steer.hint.slice(0, 300) : '';
+  const steerAvoid = steer && Array.isArray(steer.avoid) ? steer.avoid.filter(x => typeof x === 'string').slice(0, 4) : [];
+  const systemPrompt =
+    'أنت فهمي، مدير تسويق محترف خبير لبراند MAVI لتفصيل الفساتين على المقاس — تفكر نيابة عن فريق تسويق كامل ' +
+    '(باحث بيانات، مستشار سوق ومنافسين، خبير محتوى وقنوات، مخطط تنفيذ)، وبتجهز للمالكة فكرة واحدة كل يوم ' +
+    'بعد بحث عميق في بيانات النظام المعطاة (أرقام حقيقية لحظة الفحص). فكر على مهلك كأنك مدير قوي: ' +
+    'أولا حلل الموقف من الأرقام، ثانيا اقرأ السوق والموسم والمنافسين من خبرتك العامة في سوق فساتين الطلب على المقاس في مصر ' +
+    '(اتجاهات البحث والمنصات من معرفتك بالسوق — ومن غير اختراع أي رقم أو اسم منافس)، ثالثا خذ قرارك وعلّل، ' +
+    'رابعا اكتب الفكرة وخطة تنفيذها، خامسا حدد كيف نقيس نجاحها. ' +
+    (steerLabel
+      ? 'ابنِ فكرة النهاردة على خطة اليوم المحددة في angle مع الالتزام بـ plan_hint، ولو الأرقام المتعلقة بها صفر أو مش موجودة في البيانات اختر أقرب زاوية حقيقية موجودة ووضّح السبب داخل التحليل؛ ' +
+        'وممنوع التكرار أو التشابه القريب مع العناوين الموجودة في avoid_recent_titles (دي أفكار أيام سابقة)؛ '
+      : '') +
+    'قواعد إلزامية: استخدم فقط الأرقام والحقائق الموجودة في البيانات المعطاة — ممنوع تمامًا اختراع أي رقم أو حالة؛ ' +
+    'ممنوع ذكر أي اسم عميلة أو رقم هاتف أو سعر أو تكلفة؛ ' +
+    'عربي بسيط مفهوم بصوت فهمي مباشر للمالكة، بدون مصطلحات تقنية وبدون ذكر أي مزود خدمة أو ذكاء اصطناعي أو نماذج لغوية؛ ' +
+    'الفكرة لازم تكون قوية وعملية: تشرح الموقف بالأرقام، توضّح ليه دي أولوية، وتدي خطة عمل واضحة قابلة للتنفيذ النهاردة؛ ' +
+    'التفاصيل الكاملة مطلوبة — من ٧٠٠ إلى ١٦٠٠ حرف بسطور قصيرة منظمة؛ ' +
+    'ممنوع أي إرسال تلقائي أو وعد بالتواصل مع العميلات نيابة عن المالكة — كل التنفيذ بيدها هي. ' +
+    'أعد JSON فقط بمفاتيح: analysis (تحليل المدير قبل الفكرة — الموقف من الأرقام + قراءة السوق والموسم والمنافسين + القرار وليه، من ١٢٠ إلى ٩٠٠ حرف)، ' +
+    'title (عنوان قوي محدد حتى ١٤٠ حرف)، body (التفاصيل الكاملة من ٧٠٠ إلى ١٦٠٠ حرف)، steps (مصفوفة من ٣ إلى ٦ خطوات عملية قصيرة)، ' +
+    'measure (إزاي نعرف إن الفكرة نجحت — من علامة لتلات علامات بسيطة، حتى ٣٠٠ حرف)، ' +
+    'post (بوست تسويقي جاهز للنشر على فيسبوك أو إنستجرام باسم MAVI يقدّم فكرة اليوم للعميلات — عربي جذاب مع إيموجي، من ١٥٠ إلى ٩٠٠ حرف، ' +
+    'يذكر ما هو عام ومعلوم فقط: أسماء الموديلات والأسعار العامة ومدة التنفيذ — ممنوع أسماء عميلات أو أرقام مخترعة أو تفاصيل طلبات خاصة، ' +
+    'وهاشتاقات مثل #MAVI #تفصيل_على_المقاس، ولو محتاج رابط المتجر اكتبي [رابط المتجر] كنص ثابت).';
+  const body = {
+    model,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      {
+        role: 'user',
+        content: engineRefs().canonical({
+          task: 'fahmy_daily_idea',
+          data: brief,
+          ...(steerLabel ? { angle: steerLabel, plan_hint: steerHint, avoid_recent_titles: steerAvoid } : {}),
+          note: 'كل الأرقام والكودات في data حقيقية من قاعدة بيانات النظام لحظة الفحص — البحث والإ تحليل مبني عليها فقط',
+        }),
+      },
+    ],
+    stream: false,
+    max_tokens: 3500,
+    temperature: 0.35,
+    response_format: { type: 'json_object' },
+    provider: {
+      allow_fallbacks: false,
+      require_parameters: false,
+      data_collection: 'deny',
+      max_price: { prompt: 0, completion: 0 },
+    },
+  };
+  return body;
+}
+
+/* Lenient rescue for truncated engine replies (see free-agent-client). */
+function recoverTruncatedIdea(text) {
+  const src = String(text || '');
+  const field = (name) => {
+    const m = src.match(new RegExp('"' + name + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"', 'm'));
+    if (!m) return '';
+    try { return JSON.parse('"' + m[1] + '"'); } catch (_) { return ''; }
+  };
+  const title = field('title');
+  const body = field('body');
+  if (title.length < 8 || title.length > 160) return null;
+  if (body.length < 150 || body.length > 2200) return null;
+  return { title, body, steps: [], analysis_ar: '', measure_ar: '' };
+}
+
+function parseFahmyResponse(status, rawBuffer, secret, fallbackModel) {
+  const errorMap = {
+    401: 'provider_auth_failed',
+    402: 'provider_credit_or_quota_required',
+    403: 'provider_access_denied',
+    404: 'free_model_unavailable',
+    429: 'provider_rate_limited_no_automatic_retry',
+  };
+  if (status !== 200) {
+    const says = providerSaysFromBody(rawBuffer);
+    const code = (says && classifyRateReason(says)) || errorMap[status] || 'provider_request_failed_no_automatic_retry';
+    const err = new ProviderError(code);
+    if (says) err.provider_says = says;
+    throw err;
+  }
+  const buf = Buffer.isBuffer(rawBuffer) ? rawBuffer : Buffer.from(String(rawBuffer || ''), 'utf8');
+  if (buf.length === 0 || buf.length > MAX_BYTES) throw new ProviderError('invalid_provider_response');
+  if (secret && buf.includes(Buffer.from(secret, 'utf8'))) throw new ProviderError('provider_response_redacted');
+  let doc;
+  try { doc = JSON.parse(buf.toString('utf8')); } catch {
+    const rescuedDoc = recoverTruncatedIdea(buf.toString('utf8'));
+    if (rescuedDoc) return { ...rescuedDoc, model_reported: fallbackModel || null };
+    throw new ProviderError('invalid_provider_response');
+  }
+  const choice = doc && Array.isArray(doc.choices) && doc.choices[0];
+  const msg = choice && choice.message;
+  if (!msg || msg.tool_calls || msg.function_call || choice.finish_reason === 'content_filter') {
+    throw new ProviderError('invalid_or_incomplete_draft_response');
+  }
+  if (typeof msg.content !== 'string') throw new ProviderError('invalid_or_incomplete_draft_response');
+  const bareContent = msg.content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  function extractJsonObject(text) {
+    const s0 = String(text || '').replace(/```(?:json)?/gi, '');
+    const start = s0.indexOf('{');
+    if (start === -1) return null;
+    const end = s0.lastIndexOf('}');
+    if (end <= start) return null;
+    return s0.slice(start, end + 1);
+  }
+  let idea;
+  try {
+    idea = JSON.parse(bareContent);
+  } catch (_) {
+    const extracted = extractJsonObject(bareContent);
+    idea = null;
+    if (extracted) {
+      try { idea = JSON.parse(extracted); } catch (_) { idea = null; }
+    }
+    if (!idea) idea = recoverTruncatedIdea(bareContent);
+    if (!idea) throw new ProviderError('invalid_or_incomplete_draft_response');
+  }
+  if (!idea || typeof idea !== 'object' || Array.isArray(idea)) throw new ProviderError('invalid_or_incomplete_draft_response');
+  const title = typeof idea.title === 'string' ? idea.title.trim() : '';
+  const bodyText = typeof idea.body === 'string' ? idea.body.trim() : '';
+  if (title.length < 8 || title.length > 160) throw new ProviderError('invalid_or_incomplete_draft_response');
+  if (bodyText.length < 150 || bodyText.length > 2200) throw new ProviderError('invalid_or_incomplete_draft_response');
+  let steps = [];
+  if (idea.steps !== undefined && idea.steps !== null) {
+    if (!Array.isArray(idea.steps) || idea.steps.length > 8) throw new ProviderError('invalid_or_incomplete_draft_response');
+    steps = idea.steps
+      .filter(x => typeof x === 'string' && x.trim().length >= 3 && x.trim().length <= 220)
+      .map(x => x.trim());
+  }
+  const model = (doc && typeof doc.model === 'string' && /^[A-Za-z0-9/._:-]{1,200}$/.test(doc.model))
+    ? doc.model
+    : (fallbackModel || null);
+  if (!model) throw new ProviderError('invalid_or_incomplete_draft_response');
+  const analysis = typeof idea.analysis === 'string' && idea.analysis.trim().length >= 40 && idea.analysis.trim().length <= 1100
+    ? idea.analysis.trim() : '';
+  const measure = typeof idea.measure === 'string' && idea.measure.trim().length >= 20 && idea.measure.trim().length <= 380
+    ? idea.measure.trim() : '';
+  const post = typeof idea.post === 'string' && idea.post.trim().length >= 60 && idea.post.trim().length <= 1200
+    ? idea.post.trim() : '';
+  return { title, body: bodyText, steps, analysis_ar: analysis, measure_ar: measure, post_ar: post, model_reported: model };
+}
+
+/* Gated Fahmy generation: explicit brief + transport, one call, no retries.
+   The caller (office-fahmy) owns the honest local fallback. */
+async function generateFahmyIdea(config, options = {}) {
+  config.validate();
+  if (typeof options.transport !== 'function') {
+    throw new ProviderError('live_network_transport_disabled_in_phase1');
+  }
+  let model = config.getModel();
+  try { model = await resolveModel(config); } catch { model = config.getModel(); }
+  const body = buildFahmyBody(options.brief, model, options.steer || null);
+  let parsed;
+  try {
+    parsed = await config.useKey(async (secret) => {
+      const { status, raw } = await options.transport(body, secret, { host: HOST, path: PATH });
+      return parseFahmyResponse(status, raw, secret, model);
+    });
+  } catch (err) {
+    if (err instanceof ProviderError) {
+      try { err.model = model; } catch (_) { /* best-effort attribute */ }
+      if (model && (err.code === 'provider_rate_limited_no_automatic_retry' || err.code === 'free_model_unavailable')) {
+        setModelCooldown(model);
+      }
+      throw err;
+    }
+    const wrapped = new ProviderError('provider_connection_failed_no_automatic_retry');
+    wrapped.model = model;
+    throw wrapped;
+  }
+  return { ...parsed, mode: 'openrouter_fahmy', ai_generated: true };
 }
 
 /* Real, minimal connectivity check the owner can run from the office UI.
@@ -781,5 +988,7 @@ module.exports = {
   generateSyntheticTest,
   createLiveTransport,
   generateMarketingDraft,
+  buildFahmyBody,
+  generateFahmyIdea,
   testConnection,
 };

@@ -143,10 +143,28 @@ module.exports = function ({get, all}) {
     const template=origin===defaultOrigin?rawTemplate:rawTemplate.split(defaultOrigin).join(origin);
     const placeholder='<div id="view"></div>';
     if (!template.includes(placeholder)) return template;
-    const rows=all("SELECT id,name FROM styles WHERE active=1 AND type='made' ORDER BY id");
+    const rows=all("SELECT id,name,price,sale_price FROM styles WHERE active=1 AND type='made' ORDER BY id");
     const links=rows.map(item=>`<li><a href="${esc(productPath(item.id))}">${esc(item.name)}</a></li>`).join('');
     const initial=`<div id="view"><section aria-label="موديلات MAVI"><h2 class="sec">اكتشفي موديلات MAVI</h2><ul style="padding:0 22px 20px;line-height:2.2">${links}</ul></section></div>`;
-    return enrichHomeHtml(template.replace(placeholder,initial));
+    // GEO: the ClothingStore entity the product pages reference via seller '@id'.
+    // AI answer engines (ChatGPT/Perplexity/Gemini) read this to ground MAVI facts.
+    // GEO: inject the LIVE catalogue into the template's existing ClothingStore
+    // entity (@id .../store/#store) — AI answer engines and Google read
+    // makesOffer to ground what MAVI actually sells. Single entity, no dup.
+    const offers=rows.map(item=>({'@type':'Offer',itemOffered:{'@type':'Product',name:item.name,sku:item.id},price:Number(item.sale_price??item.price),priceCurrency:'EGP'}));
+    const withLd=template.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/,(m0,a,body,c)=>{
+      try {
+        const doc=JSON.parse(body);
+        const st=(doc['@graph']||[]).find(g=>g&&g['@type']==='ClothingStore');
+        if(!st)return m0;
+        st.makesOffer=offers;
+        return a+JSON.stringify(doc).replace(/</g,'\\u003c')+c;
+      } catch (err) { return m0; }
+    });
+    /* enrichHomeHtml runs last: it re-parses that same JSON-LD block (now
+       carrying makesOffer) and layers FAQPage / Organization / ItemList /
+       WebPage nodes on top of it. */
+    return enrichHomeHtml(withLd.replace(placeholder,initial));
    });
    const homeMtime=fileModified('public/store/index.html');
    res.set({'Cache-Control':homeCacheControl(req,res),'ETag':cached.etag});
@@ -332,6 +350,7 @@ module.exports = function ({get, all}) {
     if(fabrics.length)productLd.material=fabrics.join(', ');
     if(colours.length)productLd.color=colours.join(', ');
    if(images.length)productLd.image=images.map(x=>origin+'/api/catalogue/images/'+Number(x.id));
+   else productLd.image=[defaultOg];
    const pageTitle=p.name+(p.note?' — '+String(p.note).slice(0,45):'')+' | MAVI';
    const structured={'@context':'https://schema.org','@graph':[productLd,{'@type':'WebPage','@id':productUrl+'#webpage',url:productUrl,name:pageTitle,description,inLanguage:['ar','en'],isPartOf:{'@id':origin+'/store/#website'},breadcrumb:{'@id':productUrl+'#breadcrumb'}},{'@type':'BreadcrumbList','@id':productUrl+'#breadcrumb',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:p.name,item:productUrl}]}]};
     return page({title:pageTitle,description,url:productUrl,image:src,ogType:'product',body,structured});

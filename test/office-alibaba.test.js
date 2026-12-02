@@ -20,8 +20,8 @@ test('Alibaba Qwen second provider: gates, guarded trial, fallback order, owner-
   assert.ok(clientSrc.includes('guardBeforeRequest'), 'pre-request guard hook must exist');
 
   const uiSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.js'), 'utf8');
-  assert.ok(uiSrc.includes('of-ai2-key'), 'settings modal must expose the Alibaba key field');
-  assert.ok(uiSrc.includes('officeTestAi2'), 'Alibaba connection test handler must exist');
+  assert.ok(uiSrc.includes('of-ds-key-input'), 'settings must expose the Alibaba/DashScope key field');
+  assert.ok(uiSrc.includes('officeTestDs'), 'Alibaba connection test handler must exist');
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mavi-alibaba-'));
   const unitScript = `process.env.DB_PATH = ${JSON.stringify(path.join(tmpDir, 'unit.db'))};

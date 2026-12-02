@@ -392,11 +392,23 @@ async function req(urlPath, { method = 'GET', cookie = '', body, headers = {} } 
     // Edit the order's promise_date via MAVI's order edit endpoint
     const editGet = await req(`/api/admin/orders/${encodeURIComponent(orderCode)}/edit`, { cookie: ownerCookie });
     assert.strictEqual(editGet.status, 200);
+    /* seed/store derive promise_date as `created_at + style.lead_days`, so a
+       literal date rots: with today's date and DR-04's lead_days=10 the seeded
+       value IS 2026-12-12, the edit below becomes a silent no-op, nothing
+       drifts and `subject_stale` correctly stays false. Derive a date that is
+       provably different from whatever the order actually holds. */
+    const originalPromiseDate = String((editGet.json.order && editGet.json.order.promise_date) || '');
+    const basePromise = /^\d{4}-\d{2}-\d{2}$/.test(originalPromiseDate)
+      ? new Date(originalPromiseDate + 'T00:00:00Z')
+      : new Date();
+    basePromise.setUTCDate(basePromise.getUTCDate() + 3);
+    const driftedPromiseDate = basePromise.toISOString().slice(0, 10);
+
     const editPayload = {
       revision: editGet.json.revision,
       order: {
         ...editGet.json.order,
-        promise_date: '2026-12-12', // changed after the draft was generated!
+        promise_date: driftedPromiseDate, // changed after the draft was generated!
       },
       items: editGet.json.order.items,
     };
@@ -484,7 +496,7 @@ async function req(urlPath, { method = 'GET', cookie = '', body, headers = {} } 
     await req('/api/admin/office/worker/step', { method: 'POST', cookie: ownerCookie, body: { provider: 'fixture' } });
     const freshFollowup = (await req(`/api/admin/office/jobs/${followupId}`, { cookie: ownerCookie })).json.job;
     assert.strictEqual(freshFollowup.status, 'review');
-    assert.ok(freshFollowup.result.text.includes('2026-12-12'));
+    assert.ok(freshFollowup.result.text.includes(driftedPromiseDate), 'the regenerated draft must reflect the drifted promise date ' + driftedPromiseDate);
 
     // Tampered hash is rejected with 409
     const badHashApprove = await req(`/api/admin/office/jobs/${followupId}/review`, {
