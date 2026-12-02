@@ -3085,6 +3085,7 @@
               <option value="qwen-max">qwen-max — أقوى صياغة</option>
               <option value="qwen-plus">qwen-plus — متوازن</option>
             </select>
+            <input id="of-ds-host-input" type="text" dir="ltr" placeholder="host الورشة (اختياري) زي ws-….aliyuncs.com" autocomplete="off" style="flex:1;min-width:230px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
             <button type="button" class="btn primary sm" id="of-ds-key-save-btn" onclick="officeSaveDsKey()">حفظ وتفعيل</button>
             <button type="button" class="btn sm" id="of-ds-test-btn" onclick="officeTestDs()">اختبر الاتصال</button>
             <button type="button" class="btn ghost sm" id="of-ds-key-unset-btn" onclick="officeDsRemoveKey()">شيل المفتاح</button>
@@ -3109,6 +3110,7 @@
           <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
         </div>`;
       OFFICE_STATE.fahmy = { unread: data.unread ? 1 : 0, loadedOnce: true };
+      officePrefillDsConfig();
     } catch (err) {
       if (err && (err.status === 401 || err.staleSession)) return;
       modal.innerHTML = `
@@ -3544,6 +3546,24 @@
     const v = sel ? String(sel.value || '') : '';
     return /^qwen[a-z0-9._-]{0,40}$/.test(v) ? v : 'qwen-flash';
   }
+  /* A Model Studio workspace answers on its own MaaS host, not on the public
+     dashscope endpoint. Empty means "keep the default endpoint". The route
+     writes office_ds_host on every save, so this must travel with each call
+     or a plain save would silently reset a configured host. */
+  function currentDsHost() {
+    const el = document.getElementById('of-ds-host-input');
+    return el ? String(el.value || '').trim().toLowerCase() : '';
+  }
+  async function officePrefillDsConfig() {
+    try {
+      const cfg = await officeApi('/ai/config');
+      const ali = (cfg && cfg.alibaba) || {};
+      const hostEl = document.getElementById('of-ds-host-input');
+      const modelEl = document.getElementById('of-ds-model');
+      if (hostEl && !hostEl.value && ali.custom_host && ali.host) hostEl.value = String(ali.host);
+      if (modelEl && ali.model && [...modelEl.options].some(o => o.value === ali.model)) modelEl.value = String(ali.model);
+    } catch { /* panel stays usable with the defaults */ }
+  }
   function dsOut(text, color) {
     const out = document.getElementById('of-ds-result');
     if (out) { out.textContent = text; out.style.color = color; }
@@ -3556,7 +3576,7 @@
     const input = document.getElementById('of-ds-key-input');
     if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
     try {
-      const r = await officeApi('/ai/alibaba/config', { method: 'POST', body: { model: currentDsModel(), enabled: false, api_key: '' } });
+      const r = await officeApi('/ai/alibaba/config', { method: 'POST', body: { model: currentDsModel(), enabled: false, api_key: '', host: currentDsHost() } });
       const s = (r && r.alibaba) || {};
       dsOut('✓ اتشال مفتاح DashScope واتعطّل المزوّد الاحتياطي.', '#1a7f37');
       if (input) input.value = '';
@@ -3575,7 +3595,7 @@
     const btn = document.getElementById('of-ds-key-save-btn');
     const key = input ? String(input.value || '').trim() : '';
     if (!key) { dsOut('✗ الصقي مفتاح DashScope الأول — بيبدأ بـ sk-.', '#7a4d00'); return; }
-    const body = { model: currentDsModel(), enabled: true, api_key: key };
+    const body = { model: currentDsModel(), enabled: true, api_key: key, host: currentDsHost() };
     if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
     try {
       const r = await officeApi('/ai/alibaba/config', { method: 'POST', body });
