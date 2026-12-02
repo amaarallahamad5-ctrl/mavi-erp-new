@@ -2517,10 +2517,10 @@ class OfficeEngine {
     return { job_id: job.id, product_id: style.id, kind: 'content_draft', status: row ? row.status : null, mode, model, ai_error, model_attempted, provider_says };
   }
 
-  /* Owner-pressed AI regeneration of a local-template draft (chat-request
-     drafts and any fixture review draft): drops the local result back to the
-     queue, generates with AI once, and on provider failure restores a local
-     draft so nothing is lost. Honest modes reported: 'ai' | 'fixture_fallback'. */
+  /* Owner-pressed AI regeneration of a local-template draft (fixture review
+     drafts included): drops the local result back to the queue, generates with
+     AI once, and on provider failure restores a local draft so nothing is
+     lost. Honest modes reported: 'ai' | 'fixture_fallback'. */
   async regenerateWithAi(id, actor, transport = null) {
     checkActorRoles(actor, ['owner'], 'إعادة التوليد بالذكاء الاصطناعي متاحة للمالكة فقط');
     const row = get('SELECT * FROM office_jobs WHERE id = ?', String(id || ''));
@@ -3110,7 +3110,12 @@ class OfficeEngine {
     if (row.kind === 'campaign_brief' && Number.isInteger(payload.daily_budget_egp)) {
       factsUsed.push({ label: 'السقف التخطيطي', value: `${payload.daily_budget_egp} (تخطيطي فقط — بلا أي صرف)` });
     }
-    factsUsed.push({ label: 'مصدر الصياغة', value: `مسودة AI مجانية عبر OpenRouter (${generated.model_reported})` });
+    factsUsed.push({
+      label: 'مصدر الصياغة',
+      value: provName === 'alibaba'
+        ? `مسودة AI مجانية عبر Alibaba/Qwen (${generated.model_reported})`
+        : `مسودة AI مجانية عبر OpenRouter (${generated.model_reported})`,
+    });
 
     const result = {
       title: draft.title,
