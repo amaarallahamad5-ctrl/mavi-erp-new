@@ -10,7 +10,7 @@
 }
 
 body {
-  font-family: "Segoe UI", "Noto Kufi Arabic", Tahoma, system-ui, Arial, sans-serif;
+  font-family: "Noto Kufi Arabic", "Segoe UI", Tahoma, system-ui, Arial, sans-serif;
   text-rendering: optimizeLegibility;
   letter-spacing: 0.1px;
 }

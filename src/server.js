@@ -1169,6 +1169,9 @@ app.use(express.static(publicDir, {
     const rel = path.relative(publicDir, filePath).replace(/\\/g, '/');
     if (rel === 'sw.js') res.setHeader('Cache-Control', 'no-cache');
     else if (rel.startsWith('brand/')) res.setHeader('Cache-Control', 'public, max-age=86400');
+    /* Subset woff2 files are content-stable and never edited in place, so they
+       can be pinned for a day instead of revalidating every 5 minutes. */
+    else if (rel.startsWith('assets/fonts/')) res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
     else if (!rel.startsWith('admin/')) res.setHeader('Cache-Control', 'public, max-age=300');
   },
 }));

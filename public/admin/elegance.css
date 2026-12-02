@@ -22,7 +22,7 @@
 
 /* ---------- Typography: a lighter, more modern voice ---------- */
 body {
-  font-family: "Segoe UI", "Noto Kufi Arabic", Tahoma, Arial, sans-serif;
+  font-family: "Noto Kufi Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
   letter-spacing: 0.1px;
   text-rendering: optimizeLegibility;
 }
@@ -98,6 +98,21 @@ button:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visi
 }
 tbody tr.click { transition: background-color 0.14s var(--ease); }
 tbody tr.click:hover { background: #f6f4ef; }
+
+/* ---------- Dense tables: give every column room and scroll, never crush ----------
+   Above the 650px card layout the order tables keep their tabular form, but
+   auto layout was letting all 8 columns collapse into the ~585px card. That
+   broke Latin tokens mid-word (faceb / ook, onlin / e) and stacked the row
+   action button one glyph per line. Channel names and the row action now stay
+   on one line, the items column keeps wrapping for long product names, and the
+   table takes a width floor it can scroll out of instead of squeezing.
+   Scoped to min-width:651px so the <=650px stacked-card layout keeps its own
+   white-space:normal rules (this file loads last and would outrank them). */
+@media (min-width: 651px) {
+  .tscroll table { min-width: 700px; }
+  .admin-order-table td.chan { white-space: nowrap; }
+  .admin-order-table td:last-child .btn { white-space: nowrap; }
+}
 
 /* ---------- Modal: focus with a soft veil ---------- */
 .ovl { background: rgba(10, 22, 42, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }

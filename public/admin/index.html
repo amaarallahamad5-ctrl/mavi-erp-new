@@ -268,10 +268,11 @@ html[lang='en'] .ux-request[open] summary:after{content:'Hide details ⌄'}
 .rh-bars{display:grid;gap:13px}.rh-bar-text{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:#2b4160}.rh-bar-text b{overflow-wrap:anywhere}.rh-bar-text small,.rh-bar-text span{font-weight:400;color:#718297}.rh-bar-track{height:7px;background:#edf1f6;border-radius:10px;overflow:hidden;margin-top:6px}.rh-bar-track i{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#bb9b6c,#284e83)}.rh-scroll-hint{display:none;font-size:11px;color:#718297;margin:8px 0}
 @media(max-width:760px){.rh-scroll-hint{display:block}.rh-two{grid-template-columns:1fr}.rh-private{margin-top:5px}.rh-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.rh-metric{padding:12px}.rh-metric strong{font-size:17px}.rh-filters,.rh-panel{padding:14px}.rh-filter-heading{display:block}.rh-presets{margin-top:10px}.rh-tabs button{min-height:44px}.rh-compact{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1">
 <link rel="stylesheet" href="/admin/admin-redesign.css?v=deposit-correction2">
 <link rel="stylesheet" href="/admin/expenses.css?v=expenses1">
 <link rel="stylesheet" href="/admin/office.css?v=office25">
-<link rel="stylesheet" href="/admin/elegance.css?v=elegance1">
+<link rel="stylesheet" href="/admin/elegance.css?v=elegance2">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -299,7 +300,6 @@ html[lang='en'] .ux-request[open] summary:after{content:'Hide details ⌄'}
 <script src="/admin/manual-orders.js?v=delivering1"></script>
 <script src="/admin/reviews.js?v=reviews-3"></script>
 <script src="/admin/office.js?v=office25"></script>
-<script src="/admin/chat-fab.js?v=chat-fab1"></script>
 <script>
 /* ============================================================
    Everything here talks to /api/admin/*.
@@ -609,7 +609,7 @@ async function dashView(){
       <td class="mono" data-label="${tr('order_code')}">${safeCustom(o.code)}</td>
       <td data-label="${tr('customer')}">${safeCustom(o.customer?.name||'')}</td>
       <td data-label="${tr('items')}" style="font-size:12.5px;color:#42586f">${o.items.map(i=>safeCustom(i.style_name)).join(' + ')}</td>
-      <td data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
+      <td class="chan" data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
       <td data-label="${tr('due_date')}" style="font-size:12.5px">${fmtDate(o.promise_date)} ${o.late?`<span class="tag late">${tr('late')}</span>`:''}</td>
       <td data-label="${tr('status')}">${statusTag(o.status)}</td>
       ${isOwner()?`<td class="money" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>`:''}
@@ -638,7 +638,7 @@ function ordersView(requests=''){
       <td class="mono" data-label="${tr('order_code')}">${safeCustom(o.code)}</td>
       <td data-label="${tr('customer')}"><div style="font-weight:600">${safeCustom(o.customer?.name||'')}</div><div style="font-size:11px;color:var(--muted)">${safeCustom(o.customer?.area||'')}</div></td>
       <td data-label="${tr('items')}" style="font-size:12.5px;color:#42586f;max-width:180px">${o.items.map(i=>safeCustom(i.style_name)).join(' + ')}</td>
-      <td data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
+      <td class="chan" data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
       <td data-label="${tr('due_date')}" style="font-size:12.5px">${fmtDate(o.promise_date)} ${o.late?`<span class="tag late">${tr('late')}</span>`:''}</td>
       <td data-label="${tr('status')}">${statusTag(o.status)}</td>
       ${isOwner()?`<td class="money" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>
