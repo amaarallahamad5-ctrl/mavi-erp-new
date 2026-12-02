@@ -372,7 +372,7 @@ const STATUS_AR = {
 const PIPELINE = ['new','confirmed','cut','sewing','ready','delivering','delivered'];
 function adminStatusLabel(status){const keys={new:'admin_status_new',confirmed:'admin_status_confirmed',cut:'admin_status_cut',sewing:'admin_status_sewing',ready:'admin_status_ready',delivering:'admin_status_delivering',delivered:'admin_status_delivered',cancelled:'admin_status_cancelled'};return keys[status]?tr(keys[status]):status;}
 const statusTag = s => `<span class="tag ${STATUS_AR[s].cls}">${adminStatusLabel(s)}</span>`;
-const fmtDate = d => d ? new Date(d).toLocaleDateString(STAGED_LANGUAGE==='en'?'en-EG':'ar-EG-u-nu-latn',{day:'2-digit',month:'short'}) : '—';
+const fmtDate = d => { if(!d) return '—'; const dt = new Date(String(d).trim().replace(' ','T')); return Number.isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString(STAGED_LANGUAGE==='en'?'en-EG':'ar-EG-u-nu-latn',{day:'2-digit',month:'short'}); };
 const daysLate = d => d ? Math.round((new Date(new Date().toDateString()) - new Date(d)) / 864e5) : 0;
 
 /* ---------- login ---------- */
