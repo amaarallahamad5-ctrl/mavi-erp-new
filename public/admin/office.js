@@ -877,9 +877,21 @@
   /* The owner's RESULTS view: every approved draft lands here with its final
      text ready to copy — she can come back any time and see what she produced.
      Executable kinds show their verified on-site result banner on the card. */
-  function officeArDate(epochSec) {
+  /* Renders a date for the owner. Callers hand this EITHER an epoch value
+     (updated_at/created_at style numbers, stored in seconds) or an ISO string
+     (idea.day + 'T09:00:00Z'). Multiplying an ISO string by 1000 yields NaN
+     and the old single-path code rendered the literal words "Invalid Date"
+     into the idea card, and toLocaleDateString never throws so the try/catch
+     could not catch it. Numeric input is treated as seconds, anything else is
+     parsed, and a value that still is not a date renders as empty text. */
+  function officeArDate(epochSecOrIso) {
     try {
-      return new Date(Number(epochSec) * 1000).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+      const raw = typeof epochSecOrIso === 'number' || /^\d+(\.\d+)?$/.test(String(epochSecOrIso ?? '').trim())
+        ? Number(epochSecOrIso) * 1000
+        : Date.parse(String(epochSecOrIso ?? ''));
+      const d = new Date(raw);
+      if (!Number.isFinite(d.getTime())) return '';
+      return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
     } catch (_) { return ''; }
   }
 
