@@ -40,6 +40,7 @@ const {
 })();
 const OfficeFahmy = require('./office-fahmy');
 const OfficeSuggestions = require('./office-suggestions');
+const OfficeScheduler = require('./office-scheduler');
 const { createConfig: createOpenRouterConfig } = require('./openrouter-client');
 const { outboundPolicySummary, getOutboundTelemetry } = require('./staging-guard');
 
@@ -1541,6 +1542,44 @@ router.get('/context/desk/:roleId', A.requireStaff, (req, res) => {
         custom_requests: activeCustomRequests,
       },
     });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+/* The owner's «الشركة التسويقية التلقائية» controls (owner-only, like /ai/config
+   — staff never see provider/financial state). GET reports the persisted state;
+   POST flips ONLY the timer toggle; POST /scheduler/run runs the due cycle(s)
+   right now (works regardless of the toggle — it only enqueues and gives each
+   job one execution pass; it never approves or publishes anything). */
+router.get('/scheduler', A.requireOwner, (req, res) => {
+  try {
+    actorFromRequest(req);
+    res.json(OfficeScheduler.schedulerStatus());
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+router.post('/scheduler', A.requireOwner, (req, res) => {
+  try {
+    actorFromRequest(req);
+    assertExactBody(req.body || {}, ['enabled']);
+    if (typeof req.body.enabled !== 'boolean') {
+      throw new PolicyError('invalid_enabled_flag', 'حقل التفعيل غير صالح');
+    }
+    res.json(OfficeScheduler.setAutoEnabled(req.body.enabled));
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
+router.post('/scheduler/run', A.requireOwner, async (req, res) => {
+  try {
+    actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    const result = await OfficeScheduler.runDueCycles({ afterSeven: false });
+    res.json(Object.assign({ ok: true }, result));
   } catch (err) {
     sendOfficeError(res, err);
   }

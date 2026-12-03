@@ -52,6 +52,7 @@
     allowedKinds: [],
     teamNote: '',
     statusInfo: null,
+    scheduler: null, // التشغيل التلقائي للمكتب (المالكة فقط)
     staleAlerts: {}, // jobId -> { code, message }
     editingJobId: '',
     editingText: '',
@@ -94,6 +95,7 @@
     OFFICE_STATE.allowedKinds = [];
     OFFICE_STATE.teamNote = '';
     OFFICE_STATE.statusInfo = null;
+    OFFICE_STATE.scheduler = null;
     OFFICE_STATE.staleAlerts = {};
     OFFICE_STATE.editingJobId = '';
     OFFICE_STATE.editingText = '';
@@ -323,11 +325,18 @@
     OFFICE_STATE.loading = true;
     OFFICE_STATE.error = '';
     try {
-      const [casesRes, jobsRes, teamRes, statusRes] = await Promise.all([
+      const [casesRes, jobsRes, teamRes, statusRes, schedRes] = await Promise.all([
         officeApi('/cases' + (sync ? '?sync=1' : ''), {}, expectedGen, expectedUid),
         officeApi('/jobs', {}, expectedGen, expectedUid),
         officeApi('/team', {}, expectedGen, expectedUid),
         officeApi('/status', {}, expectedGen, expectedUid),
+        isOwner()
+          ? officeApi('/scheduler', {}, expectedGen, expectedUid).catch((err) => {
+              // Session expiry must still propagate; anything else just hides the box.
+              if (err && (err.status === 401 || err.staleSession)) throw err;
+              return null;
+            })
+          : Promise.resolve(null),
       ]);
       if (!isCurrentSession(expectedGen, expectedUid)) return false;
 
@@ -337,6 +346,7 @@
       OFFICE_STATE.allowedKinds = Array.isArray(teamRes.allowed_job_kinds) ? teamRes.allowed_job_kinds : [];
       OFFICE_STATE.teamNote = teamRes.note || '';
       OFFICE_STATE.statusInfo = statusRes || null;
+      OFFICE_STATE.scheduler = schedRes || null;
       OFFICE_STATE.lastAutoPrepare = jobsRes.auto_prepare || null;
       OFFICE_STATE.loadedOnce = true;
 
@@ -505,6 +515,37 @@
           ? `<div class="of-cases-grid">${topCases.map(c => renderCaseCard(c, true)).join('')}</div>`
           : `<div class="of-empty">لا توجد حالات متابعة مفتوحة حاليًا — جميع الطلبات النشطة مستوفاة.</div>`}
       </section>
+    `;
+  }
+
+  /* صندوق «التشغيل تلقائي» — المالكة فقط: مفتاح واحد لتشغيل الشركة التسويقية
+     تلقائيًا (يومي + أسبوعي) وسطر صريح عن آخر تشغيل وعدد المسودات. التحضير
+     بس — الاعتماد والنشر يفضلوا عليها هي. */
+  function renderAutoBox() {
+    const s = OFFICE_STATE.scheduler;
+    if (!s) return '';
+    const on = !!s.enabled;
+    const busyT = OFFICE_INFLIGHT.has('auto_toggle');
+    const busyR = OFFICE_INFLIGHT.has('auto_run');
+    let info = 'لم يشغّل تلقائيًا بعد — أول تشغيل هيجهز مسودات اليوم والأسبوع للمراجعة.';
+    const r = s.last_run;
+    if (r && r.day_key) {
+      const scopeAr = r.scope === 'daily' ? 'يومي'
+        : r.scope === 'weekly' ? 'أسبوعي'
+        : r.scope === 'daily+weekly' ? 'يومي + أسبوعي'
+        : 'تشغيل';
+      info = `آخر تشغيل تلقائي: ${r.day_key} (${scopeAr}) — ${Number(r.enqueued || 0)} مسودة جديدة · ${Number(r.review || 0)} جاهزة للمراجعة${Number(r.failed || 0) > 0 ? ` · ${Number(r.failed)} متوقفة بسبب المزوّد` : ''}`;
+    }
+    return `
+      <div class="of-auto-box" role="group" aria-label="التشغيل التلقائي للمكتب">
+        <button type="button" class="btn sm ${on ? 'primary' : ''}" id="of-auto-btn" ${busyT ? 'disabled aria-busy="true"' : ''} onclick="officeToggleAuto()" title="تحضير مسودات التسويق تلقائيًا كل يوم والأسبوع — للمراجعة والنشر يدويًا منكِ">
+          ${busyT ? 'جاري التحديث...' : (on ? 'التشغيل التلقائي: مفعّل' : 'التشغيل التلقائي: متوقف')}
+        </button>
+        <button type="button" class="btn ghost sm" id="of-auto-run-btn" ${busyR ? 'disabled aria-busy="true"' : ''} onclick="officeRunAutoNow()" title="شغل الدورة المستحقة دلوقتي من غير ما تستني الموعد">
+          ${busyR ? 'جاري التشغيل...' : '▶ تشغيل الآن'}
+        </button>
+        <span class="of-auto-info">${esc(info)}</span>
+      </div>
     `;
   }
 
@@ -1170,6 +1211,8 @@
           </div>
         ` : ''}
       </div>
+
+      ${isOwner() ? renderAutoBox() : ''}
 
       ${isOwner() ? await officeTodayBoardHtml() : ''}
 
@@ -1975,6 +2018,60 @@
       if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر تشغيل دورة اليوم');
     } finally {
       OFFICE_INFLIGHT.delete('daily_cycle');
+      if (!authEnded) {
+        await rerenderAfterLockRelease(gen, uid, hasFresh);
+      }
+    }
+  };
+
+  window.officeToggleAuto = async function () {
+    if (!isOwner() || OFFICE_INFLIGHT.has('auto_toggle')) return;
+    const gen = OFFICE_SESSION_GEN;
+    const uid = currentUserId();
+    OFFICE_INFLIGHT.add('auto_toggle');
+    let hasFresh = false;
+    let authEnded = false;
+    try {
+      const next = !(OFFICE_STATE.scheduler && OFFICE_STATE.scheduler.enabled);
+      const res = await officeApi('/scheduler', { method: 'POST', body: { enabled: next } }, gen, uid);
+      if (isCurrentSession(gen, uid)) OFFICE_STATE.scheduler = res;
+      toast(next
+        ? 'اتفعّل التحضير التلقائي — مسودات اليوم والأسبوع هتستناكِ للمراجعة، والاعتماد والنشر يفضلوا عليكِ'
+        : 'اتوقف التحضير التلقائي — اللي اتحضّر بالفعل فاضل مستني قرارك في تبويب المسودات');
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
+      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر تغيير حالة التشغيل التلقائي');
+    } finally {
+      OFFICE_INFLIGHT.delete('auto_toggle');
+      if (!authEnded) {
+        await rerenderAfterLockRelease(gen, uid, hasFresh);
+      }
+    }
+  };
+
+  window.officeRunAutoNow = async function () {
+    if (!isOwner() || OFFICE_INFLIGHT.has('auto_run')) return;
+    const gen = OFFICE_SESSION_GEN;
+    const uid = currentUserId();
+    OFFICE_INFLIGHT.add('auto_run');
+    let hasFresh = false;
+    let authEnded = false;
+    try {
+      const res = await officeApi('/scheduler/run', { method: 'POST', body: {} }, gen, uid);
+      if (isCurrentSession(gen, uid)) OFFICE_STATE.scheduler = res;
+      hasFresh = await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
+      const enq = Number((res && res.daily && res.daily.enqueued) || 0) + Number((res && res.weekly && res.weekly.enqueued) || 0);
+      const rev = Number((res && res.review) || 0);
+      if (enq === 0 && rev === 0) {
+        toast('كل مسودات اليوم والأسبوع محضّرة بالفعل — مستنية قرارك في تبويب المسودات');
+      } else {
+        toast(`تم تحضير ${enq || rev} مسودة للمراجعة — بدون أي اعتماد أو نشر أو إرسال تلقائي`);
+      }
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) { authEnded = true; return; }
+      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر تشغيل الدورة التلقائية');
+    } finally {
+      OFFICE_INFLIGHT.delete('auto_run');
       if (!authEnded) {
         await rerenderAfterLockRelease(gen, uid, hasFresh);
       }

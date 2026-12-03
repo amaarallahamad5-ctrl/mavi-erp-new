@@ -14,6 +14,28 @@
   min-width: 0;
 }
 
+/* صندوق التشغيل التلقائي (المالكة فقط) — compact status strip above the board */
+.of-auto-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 3px #12254210;
+  min-width: 0;
+}
+
+.of-auto-info {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .of-banner {
   display: flex;
   align-items: flex-start;
