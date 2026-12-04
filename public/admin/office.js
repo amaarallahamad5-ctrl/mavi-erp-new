@@ -908,6 +908,7 @@
             ${orderCode ? `<button type="button" class="btn sm" data-open-order-code="${esc(orderCode)}" onclick="officeOpenOrderFromJob(this.dataset.openOrderCode)">فتح الطلب ›</button>` : ''}
             ${customId ? `<button type="button" class="btn sm" data-open-custom-id="${customId}" onclick="officeOpenSubject('custom_request', Number(this.dataset.openCustomId), 'CUSTOM-' + this.dataset.openCustomId)">فتح التصميم الخاص ›</button>` : ''}
             ${!isOwner() && j.status === 'review' ? `<span class="of-pill warn">بانتظار مراجعة واعتماد المالكة</span>` : ''}
+            ${isOwner() && j.status === 'failed' ? `<button type="button" class="btn sm primary" data-requeue-job="${esc(j.id)}" ${inflight ? 'disabled aria-busy="true"' : ''} onclick="officeRequeueJob(this.dataset.requeueJob)" title="إرجاع المهمة المتوقفة إلى الطابور بميزانية محاولات جديدة — بدون أي اعتماد أو نشر">↻ أعد التحضير</button>` : ''}
             ${isOwner() && ['approved', 'rejected', 'failed'].includes(j.status) ? `<button type="button" class="btn ghost sm" data-delete-job="${esc(j.id)}" ${inflight ? 'disabled aria-busy="true"' : ''} onclick="officeDeleteDecidedJob(this.dataset.deleteJob)" title="حذف هذه المسودة نهائيًا — سجل القرار بيفضل محفوظ في سجل التدقيق">🗑 حذف</button>` : ''}
           </div>
         `}
@@ -1615,6 +1616,35 @@
     } catch (err) {
       if (err && (err.status === 401 || err.staleSession)) return;
       if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر الحذف');
+    } finally {
+      OFFICE_INFLIGHT.delete(lockKey);
+    }
+  };
+
+  /* «أعد التحضير»: a draft that stopped after its attempt budget ran out goes
+     back to the queue with a FRESH budget — explicit owner action only, nothing
+     approved, nothing published, everything audited. */
+  window.officeRequeueJob = async function (jobId) {
+    if (!isOwner() || !jobId) return;
+    const lockKey = `job:${jobId}`;
+    if (OFFICE_INFLIGHT.has(lockKey)) return;
+    const gen = OFFICE_SESSION_GEN, uid = currentUserId();
+    OFFICE_INFLIGHT.add(lockKey);
+    document.querySelectorAll(`[data-requeue-job="${jobId}"]`).forEach(b => {
+      b.disabled = true; b.setAttribute('aria-busy', 'true');
+    });
+    try {
+      await officeApi('/jobs/' + encodeURIComponent(jobId) + '/requeue', { method: 'POST', body: {} }, gen, uid);
+      if (isCurrentSession(gen, uid)) {
+        toast('رجعت المهمة للطابور بميزانية محاولات جديدة 🔄 — الجولة القادمة هتجهزها');
+        if (typeof VIEW !== 'undefined' && (VIEW === 'office' || VIEW === 'dash')) {
+          await fetchOfficeBundle({ sync: false, expectedGen: gen, expectedUid: uid });
+          await rerenderAfterLockRelease(gen, uid, true);
+        }
+      }
+    } catch (err) {
+      if (err && (err.status === 401 || err.staleSession)) return;
+      if (isCurrentSession(gen, uid)) toast(err.message || 'تعذر إعادة التحضير');
     } finally {
       OFFICE_INFLIGHT.delete(lockKey);
     }

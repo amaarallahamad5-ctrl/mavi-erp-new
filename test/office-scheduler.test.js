@@ -241,11 +241,49 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const runR = await (await api('POST', '/scheduler/run', ownerT, {})).json();
     assert.strictEqual(runR.ok, true);
     assert.ok(runR.requeued >= 1, `a failed auto: job must be requeued once, got requeued=${runR.requeued}`);
+    // …and the recovery count must reach her panel line (last_run), not just this response.
+    const stAfterR = await (await api('GET', '/scheduler', ownerT)).json();
+    assert.ok(stAfterR.last_run && Number(stAfterR.last_run.requeued) >= 1,
+      `last_run must surface the recovery count, got ${JSON.stringify(stAfterR.last_run)}`);
     const rec1 = q("SELECT status FROM office_jobs WHERE id = 'rec-probe-1'")[0];
     assert.strictEqual(rec1.status, 'review', `the recovered job must complete to review, got ${rec1.status}`);
     const rec2 = q("SELECT status FROM office_jobs WHERE id = 'rec-probe-2'")[0];
     assert.strictEqual(rec2.status, 'failed', 'a manual job must never be resurrected by the sweep');
     exec("DELETE FROM office_jobs WHERE id IN ('rec-probe-1','rec-probe-2')");
+
+    // 9d. Attempt budget + the owner's only way back: ONE pass costs ONE attempt
+    //     (the in-pass hand-over refunds its own claim), so a job already at the
+    //     cap stays failed — until the OWNER presses «أعد التحضير» (staff: 403).
+    const donorB = q("SELECT * FROM office_jobs WHERE idempotency_key LIKE 'auto:d:%' AND status = 'review' LIMIT 1")[0];
+    assert.ok(donorB, 'a reviewed auto job must exist to clone the budget probe from');
+    exec(
+      `INSERT INTO office_jobs (id, idempotency_key, request_hash, kind, employee_id, visibility,
+         subject_type, subject_ref, subject_snapshot_hash, subject_fast_hash, subject_staff_hash,
+         payload, status, revision, input_revision, attempts, error_code, created_by, execution,
+         created_at, updated_at)
+       VALUES ('budget-cap', ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 'failed', 1, 1, 3, ?,
+               ?, '', strftime('%s','now')*1000, strftime('%s','now')*1000)`,
+      `auto:d:${today}:budget-probe`, `${donorB.request_hash}-budget`, donorB.kind, donorB.employee_id, donorB.visibility,
+      donorB.subject_type, donorB.subject_ref, donorB.subject_snapshot_hash,
+      donorB.payload, 'provider_rate_limited_no_automatic_retry', donorB.created_by
+    );
+    const runCap = await (await api('POST', '/scheduler/run', ownerT, {})).json();
+    assert.strictEqual(runCap.ok, true);
+    const capRow = q("SELECT status, attempts FROM office_jobs WHERE id = 'budget-cap'")[0];
+    assert.strictEqual(capRow.status, 'failed', `a job at the attempt cap must stay honestly failed, got ${capRow.status}`);
+    // Staff cannot reset it (owner-only financial-grade control).
+    assert.strictEqual((await api('POST', '/jobs/budget-cap/requeue', staffT, {})).status, 403);
+    assert.strictEqual(q("SELECT status FROM office_jobs WHERE id = 'budget-cap'")[0].status, 'failed', 'the refused staff call must change nothing');
+    // The owner's explicit press grants a fresh budget…
+    const ownerReset = await (await api('POST', '/jobs/budget-cap/requeue', ownerT, {})).json();
+    assert.strictEqual(ownerReset.job && ownerReset.job.status, 'queued', `owner reset must requeue, got ${JSON.stringify(ownerReset).slice(0, 200)}`);
+    assert.strictEqual(q("SELECT attempts FROM office_jobs WHERE id = 'budget-cap'")[0].attempts, 0, 'an owner reset must restore a fresh budget');
+    // …and the very next pass prepares it.
+    const runAfter = await (await api('POST', '/scheduler/run', ownerT, {})).json();
+    assert.strictEqual(runAfter.ok, true);
+    const doneB = q("SELECT status FROM office_jobs WHERE id = 'budget-cap'")[0];
+    assert.strictEqual(doneB.status, 'review', `the reset job must be prepared on the next pass, got ${doneB.status}`);
+    exec("DELETE FROM office_jobs WHERE id = 'budget-cap'");
 
     const sFinal = await (await api('GET', '/scheduler', ownerT)).json();
     assert.strictEqual(sFinal.last_daily, today, 'the manual run must restore the day key');

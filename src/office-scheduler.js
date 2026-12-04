@@ -19,11 +19,16 @@
    `failed` and the cycle moves on. Kinds the AI providers don't support (and
    any case with no provider configured) are prepared with the local fixture —
    zero network, honestly labeled «محلية — من بيانات النظام».
+   A pass costs exactly ONE attempt: handing the row to the next provider (or
+   to the local template) refunds that pass's own claim, so `maxAttempts = 3`
+   means three full passes — both providers plus the local fallback in each —
+   instead of the old accounting that burned two attempts per pass and locked
+   the working provider out after a pass and a half.
    The NEXT tick (or manual run) may give a failed job one more bounded pass
    under the engine's own `_requeueProviderFailed` policy — deliberate stops
    (cost guard, kind-not-supported) and exhausted attempts (max 3) stay
-   honestly failed — so a provider outage at 07:00 can never strand a whole
-   day's/week's drafts forever.
+   honestly failed until the owner presses «أعد التحضير» — so a provider
+   outage at 07:00 can never strand a whole day's/week's drafts forever.
 
    Persistence & catch-up follow the geoWatch watcher pattern
    (office-fahmy.js: startGeoWatcher): settings-persisted last-run keys, so a
@@ -212,7 +217,10 @@ async function executeOne(jobId, kind) {
        guard, kind-not-supported) and exhausted attempts stay failed — the
        cycle simply moves on to the next job. */
     if (i < providers.length - 1) {
-      try { engine._requeueProviderFailed(jobId); } catch (_) { /* best-effort */ }
+      /* `continuePass`: the claim this attempt counted is refunded, so one pass
+         costs ONE attempt — the working second provider keeps getting its turn
+         instead of being locked out after a pass and a half. */
+      try { engine._requeueProviderFailed(jobId, { continuePass: true }); } catch (_) { /* best-effort */ }
       const st = get('SELECT status FROM office_jobs WHERE id = ?', jobId);
       if (!st || st.status !== 'queued') break;
     }
@@ -340,6 +348,7 @@ async function runDueCycles(opts = {}) {
         enqueued: (out.daily ? out.daily.enqueued : 0) + (out.weekly ? out.weekly.enqueued : 0),
         existing: (out.daily ? out.daily.existing : 0) + (out.weekly ? out.weekly.existing : 0),
         skipped: (out.daily ? out.daily.skipped : 0) + (out.weekly ? out.weekly.skipped : 0),
+        requeued: sweep.requeued, // surfaced to the owner's panel line (was dropped here)
         swept: sweep.swept, review: sweep.review, failed: sweep.failed,
         ai_ok: sweep.ai_ok, local: sweep.local,
       });

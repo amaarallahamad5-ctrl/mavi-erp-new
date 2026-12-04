@@ -116,15 +116,27 @@ if (!providers.length) return engine.runOnce({ provider: 'fixture', jobId }); //
 for (let i = 0; i < providers.length; i++) {
   step = await engine.runOnce({ provider: providers[i].name, jobId }); // ONE call, no retry of the same provider
   if (step.status === 'review') return step;
-  if (i < providers.length - 1) engine._requeueProviderFailed(jobId); // hand over to the next provider once
+  // hand over to the next provider — refunding THIS pass's own claim (see below)
+  if (i < providers.length - 1) engine._requeueProviderFailed(jobId, { continuePass: true });
 }
 ```
 
-- `_readyAiProviders` (office-engine.js:2341) returns the honest order — OpenRouter
+- **One pass costs exactly ONE attempt.** Every `claim()` increments `attempts`, and
+  handing the row to the next step (provider → next provider, provider → local
+  template) calls `_requeueProviderFailed(id, { continuePass: true })`, which refunds
+  the claim the pass just made. Without that refund one pass burned **2 of the 3**
+  allowed attempts, so `maxAttempts = 3` lasted a pass and a half and the *second*
+  (working) provider was locked out forever. With it, `maxAttempts = 3` means **three
+  full passes** — both providers plus the local fallback in each — and the recovery
+  pass (no refund, it starts a NEW pass) can never become a retry loop.
+- `_readyAiProviders` (office-engine.js) returns the honest order — OpenRouter
   first, then the Alibaba Qwen trial; each provider gets **at most one attempt**, and
   a deliberate engine stop (`ai_provider_kind_not_supported`, cost-guard
   `unexpected_reported_cost_stop_and_check_dashboard`) is never retried or requeued
-  (`_requeueProviderFailed` NO_FALLBACK_CODES, office-engine.js:2294).
+  (`_requeueProviderFailed` NO_FALLBACK_CODES, office-engine.js).
+  `_attemptAiProviders` performs the same in-pass hand-over, so the second provider
+  really runs there too (it previously returned `idle`, because `claim()` only picks
+  `queued` rows while provider 1's failure had left the row `failed`).
 - Jobs whose kind is not in `AI_SUPPORTED_KINDS` (`funnel_attribution_report`,
   `care_campaign_draft`), and every job when no provider is configured, are prepared
   with the local fixture directly — honest «محلية — من بيانات النظام» label, zero network.
@@ -138,6 +150,12 @@ for (let i = 0; i < providers.length; i++) {
   outage at 07:00 would strand the whole day's (and the week's) drafts in `failed` with
   no recovery path anywhere in the API. Manual/legacy jobs are never resurrected; the
   count is reported as `requeued` in `last_run`. Nothing is ever auto-approved.
+- **Owner's way back from the cap**: `POST /jobs/:id/requeue` (owner-only, exact body)
+  — «أعد التحضير» puts a stopped job back on the queue with a **fresh** budget
+  (`attempts = 0`, stale `error_code` cleared, `result` dropped), audited as
+  `owner_requested_requeue`. It is explicit human action, so unlike the sweep it may
+  touch any stopped job and it is the only thing that can reset the budget; staff get
+  `403`.
 - The sweep after enqueue covers **every `queued` job whose idempotency key starts
   `auto:`** (not only today's), so a draft enqueued right before a restart still gets
   its pass on the next tick instead of sitting queued forever.
@@ -153,6 +171,7 @@ The scheduler never calls `review(...)`, `approve`, `execute`, or any publish pa
 | `GET /scheduler` | `A.requireOwner` | — | `{ enabled, last_run, last_daily, last_weekly, ai_cap_per_day: 4, running }` |
 | `POST /scheduler` | `A.requireOwner` | `{ enabled: boolean }` | exact-body check; persists `office_auto_enabled`; returns the same shape as GET |
 | `POST /scheduler/run` | `A.requireOwner` | `{}` | runs the due cycle(s) **now** (catch-up style, respects the same day/week idempotency) so the owner can trigger/verify without waiting — still enqueues only, then one execution pass per job, still no approval |
+| `POST /jobs/:id/requeue` | `A.requireOwner` | `{}` | «أعد التحضير»: a **stopped** job returns to the queue with a fresh attempt budget (`attempts = 0`), audited; non-stopped jobs → `409 job_not_failed` |
 
 Staff get `403` (owner-only financial visibility is preserved — same policy as `/ai/config`).
 
@@ -192,6 +211,13 @@ Spawn-server harness (copy `test/office-ai-config.test.js`), isolated temp DB, s
 9. In-process: default state off, toggle persists, morning gate defers without
    enqueueing, `MAVI_OFFICE_SCHEDULER=0` keeps `startOfficeScheduler()` a no-op, and
    start/stop/restart behave.
+10. Recovery (9c): a failed `auto:` clone is requeued by the next run and completes
+    to `review`; a `manual:` clone is never touched; `last_run.requeued >= 1`.
+11. Attempt budget (9d) + `test/office-attempt-budget.test.js`: a job already at
+    `maxAttempts = 3` stays `failed`; staff `POST /jobs/:id/requeue` → `403`; the
+    owner's press → `queued` with `attempts = 0` and the very next pass prepares it
+    to `review`. The unit suite additionally pins one-pass-one-attempt, the in-pass
+    refund, provider 2 really running, and deliberate stops never being requeued.
 
 ## 8. Files touched
 
@@ -199,16 +225,18 @@ Spawn-server harness (copy `test/office-ai-config.test.js`), isolated temp DB, s
 |---|---|
 | `src/office-scheduler.js` | **new** — cycles, settings, timer, exports |
 | `src/server.js` | `require('./office-scheduler').startOfficeScheduler();` next to line 28 |
-| `src/office-routes.js` | 3 owner routes (`GET/POST /scheduler`, `POST /scheduler/run`) |
+| `src/office-routes.js` | 4 owner routes (`GET/POST /scheduler`, `POST /scheduler/run`, `POST /jobs/:id/requeue`) |
+| `src/office-engine.js` | `_requeueProviderFailed(id, {continuePass})` refund, in-pass hand-over in `_attemptAiProviders`, `requeueFailedForOwner` |
 | `public/admin/index.html` | bump `?v=` on office.css/office.js |
-| `public/admin/office.js` | owner toggle box + handlers (~30 lines) |
+| `public/admin/office.js` | owner toggle box + handlers, «أعد التحضير» button |
 | `public/admin/office.css` | tiny styles for the box |
 | `test/office-scheduler.test.js` | **new** suite |
+| `test/office-attempt-budget.test.js` | **new** suite — one-pass-one-attempt contract |
 | `docs/OFFICE-SCHEDULER-SPEC.md` | this doc |
 
 ## 9. Verification plan
 
-1. Full suite `scripts/run-tests.js` (backgrounded, alone) → 62/62 green.
+1. Full suite `scripts/run-tests.js` (backgrounded, alone) → 63/63 green.
 2. `SHA256SUMS` regenerate + `--check`; commit (single-quote message) + push.
 3. Restart local server; browser-verify: toggle on → `POST /scheduler/run` → drafts appear
    in «المسودات» with honest provenance; console 0 errors; simplicity test still green.

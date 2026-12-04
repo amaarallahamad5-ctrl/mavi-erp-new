@@ -2290,7 +2290,12 @@ class OfficeEngine {
      free_model_unavailable, which previously dead-ended the job with the reason
      lost. Deliberate exceptions stay failed and loud (never auto-fallback):
      the zero-cost safety stop and the kind-not-supported config error. */
-  _requeueProviderFailed(id) {
+  /* `continuePass: true` = this hand-over is the SAME pass continuing (provider
+     -> next provider, or provider -> local fallback): the attempt the claim just
+     counted is refunded, so ONE pass costs exactly ONE attempt. Without it the
+     old accounting burned 2 of the 3 allowed attempts per pass and the second
+     (working) provider was locked out forever after a pass and a half. */
+  _requeueProviderFailed(id, opts = {}) {
     const NO_FALLBACK_CODES = new Set([
       'unexpected_reported_cost_stop_and_check_dashboard',
       'ai_provider_kind_not_supported',
@@ -2299,9 +2304,34 @@ class OfficeEngine {
       const row = get('SELECT * FROM office_jobs WHERE id = ?', String(id || ''));
       if (!row || row.status !== 'failed') return;
       if (typeof row.error_code !== 'string' || NO_FALLBACK_CODES.has(row.error_code)) return;
-      if (row.attempts >= this.maxAttempts) return; // keep honest failure after repeated provider errors
-      run("UPDATE office_jobs SET status = 'queued', error_code = NULL, lease_token = NULL, lease_until = NULL, updated_at = ? WHERE id = ?",
-        this.clock(), id);
+      const attempts = opts.continuePass === true
+        ? Math.max(0, (Number(row.attempts) || 0) - 1) // refund this pass's own claim
+        : (Number(row.attempts) || 0);
+      if (attempts >= this.maxAttempts) return; // keep honest failure after repeated provider errors
+      run("UPDATE office_jobs SET status = 'queued', error_code = NULL, lease_token = NULL, lease_until = NULL, attempts = ?, updated_at = ? WHERE id = ?",
+        attempts, this.clock(), id);
+    }).immediate();
+  }
+
+  /* Owner-pressed «أعد التحضير» for a job that stopped after the attempt budget
+     ran out (or a deliberate stop she wants to try again): a FRESH budget, back
+     to the queue, nothing approved or published. Explicit human action, so it
+     resets attempts exactly like `revise` does — the automatic sweep still can
+     never resurrect anything by itself. */
+  requeueFailedForOwner(id, actor) {
+    checkActorRoles(actor, ['owner'], 'إعادة التحضير متاحة للمالكة فقط');
+    return db.transaction(() => {
+      const row = get('SELECT * FROM office_jobs WHERE id = ?', String(id || ''));
+      if (!row) throw new NotFoundError('job_not_found', 'المهمة غير موجودة');
+      if (row.status !== 'failed') throw new ConflictError('job_not_failed', 'إعادة التحضير متاحة فقط للمهام المتوقفة');
+      const now = this.clock();
+      run(`UPDATE office_jobs
+           SET status = 'queued', attempts = 0, error_code = NULL, lease_token = NULL, lease_until = NULL,
+               result = NULL, result_hash = NULL, revision = revision + 1, updated_at = ?
+           WHERE id = ?`, now, row.id);
+      this._recordAudit(row.id, 'owner_requested_requeue', actor);
+      try { maviAudit('office_job', row.id, 'requeued', actor.id, { kind: row.kind }); } catch (_) { /* audit is best-effort */ }
+      return this._publicRow(get('SELECT * FROM office_jobs WHERE id = ?', row.id), actor, { useFastSnapshot: true });
     }).immediate();
   }
 
@@ -2310,7 +2340,8 @@ class OfficeEngine {
      provider produced it (steps record provider + model for full transparency). */
   async _attemptAiProviders(providers, jobId, transport) {
     let last = null;
-    for (const prov of providers) {
+    for (let i = 0; i < providers.length; i++) {
+      const prov = providers[i];
       try {
         const step = await this.runOnce({ provider: prov.name, jobId, actor: WORKER_ACTOR, ...(transport ? { transport } : {}) });
         if (step && step.status === 'review') {
@@ -2325,6 +2356,16 @@ class OfficeEngine {
       } catch (err) {
         last = { status: 'failed', error_code: (err && err.code) || 'provider_connection_failed_no_automatic_retry', model_attempted: (err && err.model) || null, provider_says: (err && err.provider_says) || null, provider: prov.name };
         this._lastProviderStep = last;
+      }
+      /* Hand the job to the NEXT provider inside the same pass. Without this
+         requeue the row is still `failed`, `claim()` only ever picks `queued`
+         jobs, and provider 2 silently got `idle` — the second (working)
+         provider NEVER ran on this path. The refund keeps the pass at one
+         attempt; deliberate stops and a spent budget still break the loop. */
+      if (i < providers.length - 1) {
+        try { this._requeueProviderFailed(jobId, { continuePass: true }); } catch (_) { /* best-effort */ }
+        const st = get('SELECT status FROM office_jobs WHERE id = ?', jobId);
+        if (!st || st.status !== 'queued') break;
       }
     }
     return last;
@@ -2391,7 +2432,7 @@ class OfficeEngine {
         summary.steps.push({ job_id: target, kind: kindRow ? kindRow.kind : null, mode: 'ai', provider: step.provider || 'openrouter', model: step.model_reported || null });
         continue;
       }
-      this._requeueProviderFailed(target);
+      this._requeueProviderFailed(target, { continuePass: true }); // same pass: provider -> local template
       const after = get('SELECT id, status FROM office_jobs WHERE id = ?', target);
       if (after && after.status === 'queued') {
         try {
@@ -2537,7 +2578,10 @@ class OfficeEngine {
       throw new PolicyError(err.code || 'openrouter_disabled', 'فعّلي مولّد الذكاء الاصطناعي من الإعدادات أولًا');
     }
     db.transaction(() => {
-      run(`UPDATE office_jobs SET result = NULL, result_hash = NULL, status = 'queued', reviewed_by = NULL,
+      /* A fresh owner-requested pass gets a fresh budget (same rule as `revise`):
+         otherwise a job that already spent attempts would claim, fail, and be
+         refused the local restore this method promises. */
+      run(`UPDATE office_jobs SET result = NULL, result_hash = NULL, status = 'queued', attempts = 0, reviewed_by = NULL,
            used_channel = NULL, used_by = NULL, used_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`,
         this.clock(), id);
     }).immediate();
@@ -2551,7 +2595,7 @@ class OfficeEngine {
       step = { status: 'failed', error_code: 'openrouter_disabled' };
     }
     if (step && step.status === 'review') return { ...step, mode: 'ai' };
-    this._requeueProviderFailed(id);
+    this._requeueProviderFailed(id, { continuePass: true }); // same pass: provider -> local restore
     const after = get('SELECT id, status FROM office_jobs WHERE id = ?', id);
     if (after && after.status === 'queued') {
       try { this.runOnce({ provider: 'fixture', jobId: id, actor: WORKER_ACTOR }); return { ...step, mode: 'fixture_fallback' }; } catch (_) {}

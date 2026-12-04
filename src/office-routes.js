@@ -579,6 +579,20 @@ router.post('/jobs/:id/regenerate-ai', A.requireOwner, async (req, res) => {
   }
 });
 
+/* Owner-pressed «أعد التحضير»: a job that stopped after its attempt budget ran
+   out goes back to the queue with a FRESH budget, nothing approved or published.
+   Explicit human action only — the automatic sweep can still never resurrect a
+   manual job or loop on its own. */
+router.post('/jobs/:id/requeue', A.requireOwner, (req, res) => {
+  try {
+    const actor = actorFromRequest(req);
+    assertExactBody(req.body || {}, []);
+    res.json({ job: defaultEngine.requeueFailedForOwner(req.params.id, actor) });
+  } catch (err) {
+    sendOfficeError(res, err);
+  }
+});
+
 /* Manual execution / restore for ACTION drafts (owner-only): used when the
    auto-execution after approval failed, or to put back the previous value. */
 router.post('/jobs/:id/execute', A.requireOwner, (req, res) => {
