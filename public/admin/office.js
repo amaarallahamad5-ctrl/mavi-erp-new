@@ -534,7 +534,7 @@
         : r.scope === 'weekly' ? 'أسبوعي'
         : r.scope === 'daily+weekly' ? 'يومي + أسبوعي'
         : 'تشغيل';
-      info = `آخر تشغيل تلقائي: ${r.day_key} (${scopeAr}) — ${Number(r.enqueued || 0)} مسودة جديدة · ${Number(r.review || 0)} جاهزة للمراجعة${Number(r.failed || 0) > 0 ? ` · ${Number(r.failed)} متوقفة بسبب المزوّد` : ''}`;
+      info = `آخر تشغيل تلقائي: ${r.day_key} (${scopeAr}) — ${Number(r.enqueued || 0)} مسودة جديدة · ${Number(r.review || 0)} جاهزة للمراجعة${Number(r.requeued || 0) > 0 ? ` · ${Number(r.requeued)} أُعيدت جدولةها بعد تعذّر المزوّد` : ''}${Number(r.failed || 0) > 0 ? ` · ${Number(r.failed)} متوقفة بسبب المزوّد` : ''}`;
     }
     return `
       <div class="of-auto-box" role="group" aria-label="التشغيل التلقائي للمكتب">

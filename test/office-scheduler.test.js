@@ -221,6 +221,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(runD.daily, 'the manual run must still work while the toggle is off');
     assert.strictEqual(runD.daily.enqueued, 0, 'the same day must never enqueue twice');
     assert.strictEqual(countLike(`auto:d:${today}:%`), frozen, 'the manual re-run must not grow the daily count');
+    // 9c. Recovery: a failed `auto:` job (provider outage / key not saved yet)
+    //     gets ONE more bounded pass on the next run; manual jobs never do.
+    const donor = q("SELECT * FROM office_jobs WHERE idempotency_key LIKE 'auto:d:%' AND status = 'review' LIMIT 1")[0];
+    assert.ok(donor, 'a reviewed auto job must exist to clone the failure from');
+    const clone = (id, key) => exec(
+      `INSERT INTO office_jobs (id, idempotency_key, request_hash, kind, employee_id, visibility,
+         subject_type, subject_ref, subject_snapshot_hash, subject_fast_hash, subject_staff_hash,
+         payload, status, revision, input_revision, attempts, error_code, created_by, execution,
+         created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 'failed', 1, 1, 1, ?,
+               ?, '', strftime('%s','now')*1000, strftime('%s','now')*1000)`,
+      id, key, `${donor.request_hash}-probe`, donor.kind, donor.employee_id, donor.visibility,
+      donor.subject_type, donor.subject_ref, donor.subject_snapshot_hash,
+      donor.payload, 'provider_rate_limited_no_automatic_retry', donor.created_by
+    );
+    clone('rec-probe-1', `auto:d:${today}:recovery-probe`);
+    clone('rec-probe-2', 'manual:never-touch');
+    const runR = await (await api('POST', '/scheduler/run', ownerT, {})).json();
+    assert.strictEqual(runR.ok, true);
+    assert.ok(runR.requeued >= 1, `a failed auto: job must be requeued once, got requeued=${runR.requeued}`);
+    const rec1 = q("SELECT status FROM office_jobs WHERE id = 'rec-probe-1'")[0];
+    assert.strictEqual(rec1.status, 'review', `the recovered job must complete to review, got ${rec1.status}`);
+    const rec2 = q("SELECT status FROM office_jobs WHERE id = 'rec-probe-2'")[0];
+    assert.strictEqual(rec2.status, 'failed', 'a manual job must never be resurrected by the sweep');
+    exec("DELETE FROM office_jobs WHERE id IN ('rec-probe-1','rec-probe-2')");
+
     const sFinal = await (await api('GET', '/scheduler', ownerT)).json();
     assert.strictEqual(sFinal.last_daily, today, 'the manual run must restore the day key');
     assert.strictEqual(sFinal.enabled, false, 'the toggle must stay off');

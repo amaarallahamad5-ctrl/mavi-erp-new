@@ -42,6 +42,7 @@ startOfficeScheduler()          // called from src/server.js next to startGeoWat
          if (Cairo hour < hourGate) → defer (catch up on a later tick)
          if (dayKey !== last_daily)  → enqueueDaily(dayKey)
          if (weekKey !== last_weekly)→ enqueueWeekly(weekKey, dayKey)
+         requeue failed `auto:` jobs (engine policy)      // bounded recovery
          sweep every queued job with key prefix `auto:`   // one execution pass each
          persist { last_daily, last_weekly, last_run, ... }
 ```
@@ -52,7 +53,9 @@ Cairo). Running the cycle twice for the same key is additionally impossible beca
 enqueue uses a **deterministic idempotency key** (see §4) that `office-engine.enqueue`
 deduplicates (`office-engine.js:1845`). The sweep deliberately matches **all** `auto:`
 queued jobs, not just today's, so a draft enqueued right before a restart still gets its
-pass instead of sitting `queued` forever.
+pass instead of sitting `queued` forever. Before that pass it requeues **failed** `auto:`
+jobs under `_requeueProviderFailed` (§4), so a provider outage at 07:00 cannot strand a
+whole day's drafts forever.
 
 ### Settings keys (all in `settings` table)
 
@@ -61,7 +64,7 @@ pass instead of sitting `queued` forever.
 | `office_auto_enabled` | `'1'` / `'0'` — owner toggle (default `'0'`) |
 | `office_auto_last_daily` | last completed daily cycle dayKey (`YYYY-MM-DD`) |
 | `office_auto_last_weekly` | last completed weekly cycle weekKey (`YYYY-Www`) |
-| `office_auto_last_run` | JSON `{ at, scope: 'daily'\|'weekly'\|'daily+weekly'\|'sweep', day_key, enqueued, existing, skipped, swept, review, failed, ai_ok, local }` — shown in the UI |
+| `office_auto_last_run` | JSON `{ at, scope: 'daily'\|'weekly'\|'daily+weekly'\|'sweep', day_key, enqueued, existing, skipped, requeued, swept, review, failed, ai_ok, local }` — shown in the UI |
 | `office_auto_rotation` / `office_auto_rotation_day` | persisted product-rotation list + the Cairo day it last advanced on |
 
 ## 3. Cycles
@@ -128,9 +131,16 @@ for (let i = 0; i < providers.length; i++) {
 - A provider failure leaves the job `failed` (honest `error_code`); **the cycle continues
   to the next job** — one bad draft never blocks the rest. Failed jobs stay visible in
   the archive filter for the owner.
+- **Recovery**: the *next* run (timer tick or «تشغيل الآن») gives a failed **`auto:`**
+  job one more bounded pass via the engine's own `_requeueProviderFailed` policy —
+  deliberate stops (`ai_provider_kind_not_supported`, the cost guard) and jobs already at
+  `maxAttempts = 3` are never touched, so this can't become a retry loop. Without it an
+  outage at 07:00 would strand the whole day's (and the week's) drafts in `failed` with
+  no recovery path anywhere in the API. Manual/legacy jobs are never resurrected; the
+  count is reported as `requeued` in `last_run`. Nothing is ever auto-approved.
 - The sweep after enqueue covers **every `queued` job whose idempotency key starts
   `auto:`** (not only today's), so a draft enqueued right before a restart still gets
-  its pass on the next tick instead of sitting queued forever. Only `queued` is touched.
+  its pass on the next tick instead of sitting queued forever.
 - No `drainQueue`, no `aiFirstPrepare` loops inside the scheduler (those remain available
   on the owner's manual buttons).
 

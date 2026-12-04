@@ -19,6 +19,11 @@
    `failed` and the cycle moves on. Kinds the AI providers don't support (and
    any case with no provider configured) are prepared with the local fixture —
    zero network, honestly labeled «محلية — من بيانات النظام».
+   The NEXT tick (or manual run) may give a failed job one more bounded pass
+   under the engine's own `_requeueProviderFailed` policy — deliberate stops
+   (cost guard, kind-not-supported) and exhausted attempts (max 3) stay
+   honestly failed — so a provider outage at 07:00 can never strand a whole
+   day's/week's drafts forever.
 
    Persistence & catch-up follow the geoWatch watcher pattern
    (office-fahmy.js: startGeoWatcher): settings-persisted last-run keys, so a
@@ -216,16 +221,36 @@ async function executeOne(jobId, kind) {
 }
 
 async function sweepQueued() {
+  /* Recovery pass FIRST: an automatic job that failed only because no provider
+     was available (rate limit, outage, key not saved yet) gets ONE more bounded
+     pass under the ENGINE's own policy — `_requeueProviderFailed` refuses to
+     touch deliberate stops (cost guard, kind-not-supported) and jobs whose
+     attempts are already spent (max 3), so this can never become a retry loop.
+     Without it a provider outage at 07:00 would strand the whole day's (and
+     the week's) drafts in `failed` with no recovery path anywhere in the API.
+     Only `auto:` keys are eligible — the owner's manual and legacy jobs are
+     never resurrected, and nothing is ever approved. */
+  const failedRows = all(
+    `SELECT id FROM office_jobs
+     WHERE status = 'failed' AND idempotency_key LIKE 'auto:%'
+     ORDER BY created_at ASC, id ASC`
+  );
+  let requeued = 0;
+  for (const row of failedRows) {
+    try { engine._requeueProviderFailed(row.id); } catch (_) { /* best-effort */ }
+    const st = get('SELECT status FROM office_jobs WHERE id = ?', row.id);
+    if (st && st.status === 'queued') requeued++;
+  }
+
   /* ALL queued automatic jobs, not just today's: a draft enqueued before a
      restart (or a provider outage) gets its one pass on the next tick instead
-     of sitting queued forever. Only `queued` is touched — `failed` stays
-     honestly failed for the owner to decide, and nothing is ever approved. */
+     of sitting queued forever. */
   const rows = all(
     `SELECT id, kind FROM office_jobs
      WHERE status = 'queued' AND idempotency_key LIKE 'auto:%'
      ORDER BY created_at ASC, id ASC`
   );
-  const out = { swept: 0, review: 0, failed: 0, other: 0, ai_ok: 0, local: 0 };
+  const out = { requeued, swept: 0, review: 0, failed: 0, other: 0, ai_ok: 0, local: 0 };
   for (const row of rows) {
     let step = null;
     try {
@@ -274,6 +299,7 @@ function recordRun(scope, dayKey, stats) {
     enqueued: stats.enqueued || 0,
     existing: stats.existing || 0,
     skipped: stats.skipped || 0,
+    requeued: stats.requeued || 0,
     swept: stats.swept || 0,
     review: stats.review || 0,
     failed: stats.failed || 0,
