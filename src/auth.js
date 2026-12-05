@@ -176,6 +176,25 @@ function requireOwner(req, res, next) {
   next();
 }
 
+/* ---------- CSRF for state-changing GET ----------
+   `SameSite=lax` cookies ARE sent on a top-level cross-site GET navigation, so
+   any GET that mutates state is reachable from a foreign page. Such a page can
+   NEVER set a custom header (CORS would have to preflight and be approved), so
+   requiring one proves the call came from our own frontend — which already
+   sends `X-Mavi-Token` (and sometimes `Authorization`) on every request. */
+function hasAntiCsrfHeader(req) {
+  const xm = req.headers['x-mavi-token'];
+  if (typeof xm === 'string' && xm.trim()) return true;
+  const h = req.headers.authorization;
+  return typeof h === 'string' && h.startsWith('Bearer ');
+}
+function requireAntiCsrfHeader(req, res, next) {
+  if (!hasAntiCsrfHeader(req)) {
+    return res.status(403).json({ error: 'csrf_header_required', message: 'رأس الحماية المطلوب مفقود' });
+  }
+  next();
+}
+
 /* ---------- OTP ---------- */
 const OTP_TTL_MIN = 5;
 const OTP_MAX_ATTEMPTS = 5;
@@ -225,5 +244,6 @@ module.exports = { latestCodeFor, throttled, noteFailure, clearFailures,
                    adminThrottled, adminFailure, adminClear, setSessionCookie, clearSessionCookie,
   hashPassword, verifyPassword, createSession, destroySession, readToken, resolve,
   attachUser, requireCustomer, requireStaff, requireOwner,
+  hasAntiCsrfHeader, requireAntiCsrfHeader,
   issueOtp, consumeOtp, pruneExpired, sha256,
 };

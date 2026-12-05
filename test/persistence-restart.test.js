@@ -564,7 +564,8 @@ async function req(base, p, { method = 'GET', body, token, cookie, headers = {} 
     assert.strictEqual(custOrderAfter2.data.order.due, expectedTotal - 1300);
 
     // Download live online SQLite backup via /api/admin/system/backup and run integrity_check + foreign_key_check
-    const backupRes = await req(srv.base, '/api/admin/system/backup', { cookie: ownerCookie });
+    // (the route requires the anti-CSRF header: a cross-site GET cannot set one)
+    const backupRes = await req(srv.base, '/api/admin/system/backup', { token: ownerToken });
     assert.strictEqual(backupRes.status, 200);
     assert(backupRes.buf && backupRes.buf.length > 4096, 'backup SQLite file expected');
     fs.writeFileSync(BACKUP_PATH, backupRes.buf);

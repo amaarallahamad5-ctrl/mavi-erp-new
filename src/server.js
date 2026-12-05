@@ -48,6 +48,27 @@ function auditAuthFailure(realm, target, reason) {
   try { audit('auth', realm, reason, 'anon', { target: maskIdentifier(target) }); } catch (_) {}
   if (reason === 'rate_limited') console.warn(`[SECURITY] ${realm} rate_limited target=${maskIdentifier(target)}`);
 }
+/* ---- per-IP abuse limits ----
+   The per-phone OTP throttle (auth.js: 3 codes / 15 min) cannot stop an attacker
+   who rotates through unlimited phone numbers, and /auth/register had NO limit
+   at all. In-memory sliding window keyed by scope+IP: no schema, never blocks a
+   legitimate retry from a fresh address, and a burst on one endpoint cannot
+   starve another. `trust proxy` is set, so req.ip is the real client address. */
+const IP_WINDOW_MS = 60 * 60 * 1000; // one hour
+const ipHits = new Map();
+function ipThrottled(req, scope, limit) {
+  const ip = String(req.ip || (req.socket && req.socket.remoteAddress) || 'unknown');
+  const now = Date.now();
+  const key = `${scope}|${ip}`;
+  const hits = (ipHits.get(key) || []).filter((t) => now - t < IP_WINDOW_MS);
+  if (hits.length >= limit) { ipHits.set(key, hits); return true; }
+  hits.push(now);
+  ipHits.set(key, hits);
+  if (ipHits.size > 4096) { // bound memory: forget expired keys first
+    for (const [k, v] of ipHits) if (!v.length || now - v[v.length - 1] >= IP_WINDOW_MS) ipHits.delete(k);
+  }
+  return false;
+}
 const DEFAULT_CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://analytics.google.com https://*.analytics.google.com; worker-src 'self'; manifest-src 'self'";
 const IS_SANDBOX_PREVIEW = (process.env.MAVI_SANDBOX_PREVIEW === '1' || process.env.MAVI_PREVIEW_AUTO_ADMIN === '1') && process.env.NODE_ENV !== 'production';
 const PREVIEW_CSP = DEFAULT_CSP.replace("frame-ancestors 'none'", 'frame-ancestors *');
@@ -172,6 +193,12 @@ try { run('ALTER TABLE customers ADD COLUMN password_hash TEXT'); } catch (e) { 
 
 /* ---- customer auth: phone + password (no SMS needed) ---- */
 store.post('/auth/register', (req, res) => {
+  // Unauthenticated account creation: without this a script could mint tens of
+  // thousands of customer rows (and sessions) and bloat the single-file DB.
+  if (ipThrottled(req, 'register', 10)) {
+    auditAuthFailure('store', String(req.body.phone || ''), 'rate_limited');
+    return bad(res, 429, 'too_many_requests', 'محاولات كتيرة — استني شوية');
+  }
   const phone = String(req.body.phone || '').replace(/\s/g, '');
   const password = String(req.body.password || '');
   const name = String(req.body.name || '').trim();
@@ -220,7 +247,19 @@ store.post('/auth/login', (req, res) => {
 });
 
 /* ---- fallback: codes the brand sends herself over WhatsApp ---- */
-async function await_notify(phone, code) {
+/* Hard ceiling on paid outbound messages per day: even with the per-IP window
+   in place, a stolen/replayed endpoint can no longer drain the Twilio balance.
+   Past the cap the code is still issued (the owner can read it from the
+   dashboard) but nothing is sent automatically — `channel: 'brand'`, exactly
+   like a disabled provider. */
+const SEND_BUDGET = { day: '', n: 0, max: 60 };
+async function await_notify(phone, code, hasAccount) {
+  // No account = nothing to recover: never pay to message an arbitrary number.
+  if (hasAccount === false) return { sent: false, channel: 'brand' };
+  const day = new Date().toISOString().slice(0, 10);
+  if (SEND_BUDGET.day !== day) { SEND_BUDGET.day = day; SEND_BUDGET.n = 0; }
+  if (SEND_BUDGET.n >= SEND_BUDGET.max) return { sent: false, channel: 'brand' };
+  SEND_BUDGET.n++;
   try { return await require('./notify').sendCode(phone, code); }
   catch (e) { return { sent: false, channel: 'brand' }; }
 }
@@ -229,10 +268,17 @@ store.post('/auth/request-code', async (req, res) => {
   const phone = String(req.body.phone || '').replace(/\s/g, '');
   if (!/^01[0-9]{9}$/.test(phone))
     return bad(res, 400, 'bad_phone', 'رقم الموبايل لازم يبدأ بـ 01 ويكون 11 رقم');
+  // The per-phone OTP throttle is not enough: rotating phone numbers used to
+  // allow unlimited sends (harassment of any victim + unbounded spend).
+  if (ipThrottled(req, 'otp', 10)) {
+    auditAuthFailure('store', phone, 'rate_limited');
+    return bad(res, 429, 'too_many_requests', 'بعتنالك أكواد كتير — استني شوية');
+  }
+  const hasAccount = !!get('SELECT id FROM customers WHERE phone = ?', phone);
   try {
     const code = A.issueOtp(phone);
     if (DEV_SHOW_OTP && process.env.NODE_ENV !== 'production') console.log('[OTP] development code generated');
-    const r = await await_notify(phone, code);
+    const r = await await_notify(phone, code, hasAccount);
     res.json({ ok: true, expires_in_minutes: 5,
                channel: r.channel,                 // 'whatsapp' = automatic, 'brand' = we'll send it
                dev_code: DEV_SHOW_OTP ? code : undefined });
@@ -556,7 +602,7 @@ admin.get('/stock', A.requireStaff, (req, res) => {
 /* ---- customers (staff can see contact details + measurements, per the matrix) ---- */
 /* Owner help: hand a customer a login code (when they forgot their password
    and WhatsApp automation isn't connected). Owner only — never staff. */
-admin.get('/customers/:id/login-code', A.requireOwner, (req, res) => {
+admin.get('/customers/:id/login-code', A.requireOwner, A.requireAntiCsrfHeader, (req, res) => {
   const c = get('SELECT * FROM customers WHERE id = ?', Number(req.params.id));
   if (!c) return bad(res, 404, 'not_found', 'العميلة مش موجودة');
   const row = A.latestCodeFor(c.phone);
@@ -935,7 +981,7 @@ try {
 } catch (_) {}
 
 let backupBusy = false;
-admin.get('/system/backup', A.requireOwner, async (req, res) => {
+admin.get('/system/backup', A.requireOwner, A.requireAntiCsrfHeader, async (req, res) => {
   // SQLite's backup API captures committed WAL changes in a consistent snapshot.
   // Stage snapshot on the persistent DB volume (not RAM-backed /tmp tmpfs) when writable,
   // serialize concurrent requests, and never record `last_backup` unless streaming completes.

@@ -500,6 +500,12 @@ function rowToIdea(row) {
    - the brief sent to the provider carries NO customer names / phones /
      measurements / money — aggregates, codes, dates, stages, style names */
 const UPGRADE_THROTTLE_MS = 10 * 60 * 1000;
+/* The daily idea is an EXECUTION plan: the owner ticks its steps off one by
+   one in the notebook, so an AI reply without a usable `steps` array is an
+   incomplete idea, not a usable one. Small/free models do omit the field (or
+   return it truncated) — we refuse such a reply and let the chain continue
+   honestly instead of storing a plan she cannot run. */
+const MIN_IDEA_STEPS = 2;
 let FAHMY_AI_LAST_FAIL = 0;
 let fahmyAiInflight = null;
 let LAST_AI_ERROR = '';
@@ -517,6 +523,7 @@ const AI_ERROR_AR = [
   [/timeout|abort/i, 'المحرك اتأخر جدًا عن الوقت المسموح'],
   [/429|rate|cap|quota/i, 'حد الاستخدام المجاني خلص مؤقتًا — بيرجع لوحده'],
   [/auth/i, 'مفتاح البحث مرفوض من الخدمة (لو مفعّل)'],
+  [/incomplete_idea_steps/i, 'الرد جاي من غير خطوات تنفيذ — رجعنا لفكرة النظام'],
   [/invalid|parse|truncated|response/i, 'رد غير مفهوم أو ناقص من المحرك'],
   [/fetch|network|ECONN|ENOTFOUND|blocked|dns|TLS|cert/i, 'تعذر الوصول لخدمة البحث من السيرفر'],
   [/free_agent_disabled/i, 'الوكيل المجاني متقفل بالسويتش'],
@@ -610,6 +617,31 @@ function briefFacts(b) {
 async function tryAiIdea(brief, options = {}) {
   const sanitized = sanitizeBriefForAi(brief);
   LAST_AI_ERROR = '';
+  /* Every AI hop passes the SAME acceptance gate below: a researched idea is
+     only kept when it still carries the executable plan the owner ticks off.
+     A reply without steps would land in the notebook as a dead card
+     (`toggleExecStep` refuses `no_steps`), so it is refused honestly and the
+     chain simply continues to the next hop / the local real-data builder. */
+  const usableIdea = (out, model) => {
+    if (!out || !out.title || !out.body) return null;
+    const steps = Array.isArray(out.steps) ? out.steps : [];
+    if (steps.length < MIN_IDEA_STEPS) {
+      LAST_AI_ERROR = 'incomplete_idea_steps';
+      return null;
+    }
+    return {
+      topic: 'ai_research',
+      title: String(out.title),
+      body: String(out.body),
+      steps,
+      facts: briefFacts(brief),
+      model: String(model || ''),
+      analysis_ar: typeof out.analysis_ar === 'string' ? out.analysis_ar : '',
+      measure_ar: typeof out.measure_ar === 'string' ? out.measure_ar : '',
+      post_ar: typeof out.post_ar === 'string' ? out.post_ar : '',
+      plan_kind: options.steer && options.steer.kind ? options.steer.kind : '',
+    };
+  };
   const keyEngineHop = async () => {
     try {
       const or = require('./openrouter-client');
@@ -619,21 +651,7 @@ async function tryAiIdea(brief, options = {}) {
       if (!ready) { LAST_AI_ERROR = 'engine_not_ready'; return null; }
       const transport = options.transport || or.createLiveTransport({ timeoutMs: 18000 });
       const out = await or.generateFahmyIdea(cfg, { brief: sanitized, transport, steer: options.steer });
-      if (out && out.title && out.body) {
-        return {
-          topic: 'ai_research',
-          title: String(out.title),
-          body: String(out.body),
-          steps: Array.isArray(out.steps) ? out.steps : [],
-          facts: briefFacts(brief),
-          model: String(out.model_reported || ''),
-          analysis_ar: typeof out.analysis_ar === 'string' ? out.analysis_ar : '',
-          measure_ar: typeof out.measure_ar === 'string' ? out.measure_ar : '',
-          post_ar: typeof out.post_ar === 'string' ? out.post_ar : '',
-          plan_kind: options.steer && options.steer.kind ? options.steer.kind : '',
-        };
-      }
-      return null;
+      return usableIdea(out, out && out.model_reported);
     } catch (err) {
       LAST_AI_ERROR = err && (err.code || err.message) ? String(err.code || err.message).slice(0, 120) : 'key_engine_unknown';
       return null;
@@ -644,21 +662,7 @@ async function tryAiIdea(brief, options = {}) {
       const fa = require('./free-agent-client');
       if (!fa.freeAgentEnabled()) { LAST_AI_ERROR = 'free_agent_disabled'; return null; }
       const out = await fa.generateFahmyIdeaFree(sanitized, { transport: options.freeTransport, timeoutMs: 35000, steer: options.steer });
-      if (out && out.title && out.body) {
-        return {
-          topic: 'ai_research',
-          title: String(out.title),
-          body: String(out.body),
-          steps: Array.isArray(out.steps) ? out.steps : [],
-          facts: briefFacts(brief),
-          model: String(out.model_reported || 'pollinations:openai'),
-          analysis_ar: typeof out.analysis_ar === 'string' ? out.analysis_ar : '',
-          measure_ar: typeof out.measure_ar === 'string' ? out.measure_ar : '',
-          post_ar: typeof out.post_ar === 'string' ? out.post_ar : '',
-          plan_kind: options.steer && options.steer.kind ? options.steer.kind : '',
-        };
-      }
-      return null;
+      return usableIdea(out, out && out.model_reported);
     } catch (err) {
       LAST_AI_ERROR = err && (err.code || err.message) ? String(err.code || err.message).slice(0, 120) : 'free_agent_unknown';
       return null;
@@ -687,7 +691,23 @@ function localIdeaForDay(day) {
 
 async function ensureTodayIdea(options = {}) {
   const day = todayKey();
-  const existing = get('SELECT * FROM fahmy_ideas WHERE day = ?', day);
+  let existing = get('SELECT * FROM fahmy_ideas WHERE day = ?', day);
+  // HEAL (the no-steps bug): a stored idea with no executable steps is a dead
+  // card in the notebook — the owner ticks steps one by one, and
+  // toggleExecStep refuses `fahmy_no_steps`. If such a card was already
+  // written (old reply without a steps array), drop it here: otherwise
+  // source==='ai' would skip the AI chain for the rest of the day and
+  // INSERT OR IGNORE could never replace it. The chain below then rebuilds
+  // the day honestly (researched plan with steps, or the local real-data
+  // plan which always carries steps).
+  if (existing) {
+    let healSteps = [];
+    try { healSteps = JSON.parse(existing.steps_json || '[]'); } catch (_) {}
+    if (!Array.isArray(healSteps) || healSteps.length === 0) {
+      run('DELETE FROM fahmy_ideas WHERE day = ?', day);
+      existing = null;
+    }
+  }
   const aiWanted = !existing || (existing.source !== 'ai' && Date.now() - FAHMY_AI_LAST_FAIL > UPGRADE_THROTTLE_MS);
   if (aiWanted) {
     if (!fahmyAiInflight) {

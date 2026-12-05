@@ -48,7 +48,8 @@ function createFreeAgentTransport({ timeoutMs = 22000 } = {}) {
 /* Lenient rescue: small free models sometimes return truncated or bordered
    JSON after the manager-mode expansion. If the TITLE and BODY fields are
    intact as quoted strings, recover them (analysis/measure stay optional) —
-   an honest idea beats a lost day. */
+   an honest idea beats a lost day. The `steps` array is salvaged too when it
+   survived the cut: an execution plan with no steps cannot be ticked off. */
 function recoverTruncatedIdea(text) {
   const src = String(text || '');
   const field = (name) => {
@@ -60,7 +61,23 @@ function recoverTruncatedIdea(text) {
   const body = field('body');
   if (title.length < 8 || title.length > 160) return null;
   if (body.length < 150 || body.length > 2200) return null;
-  return { title, body, steps: [], analysis_ar: '', measure_ar: '' };
+  const steps = [];
+  const at = src.search(/"steps"\s*:\s*\[/);
+  if (at !== -1) {
+    const open = src.indexOf('[', at);
+    let region = src.slice(open + 1);
+    const close = region.indexOf(']');
+    if (close !== -1) region = region.slice(0, close); // cut at the array end, keep a partial tail out
+    const re = /"((?:[^"\\]|\\.)*)"/g;
+    let m;
+    while ((m = re.exec(region)) && steps.length < 8) {
+      let v = '';
+      try { v = JSON.parse('"' + m[1] + '"'); } catch (_) { continue; }
+      v = String(v).trim();
+      if (v.length >= 3 && v.length <= 220) steps.push(v);
+    }
+  }
+  return { title, body, steps, analysis_ar: '', measure_ar: '' };
 }
 
 function extractJsonObject(text) {
@@ -164,6 +181,14 @@ function parseFahmyFreeResponse(status, rawBuffer) {
       .filter(x => typeof x === 'string' && x.trim().length >= 3 && x.trim().length <= 220)
       .map(x => x.trim());
   }
+  // NOTE: an empty `steps` array is valid SHAPE but not a usable plan — the
+  // owner ticks the plan off step by step, so an idea with no steps is a dead
+  // notebook. That USABILITY rule lives in ONE place (the acceptance gate in
+  // office-fahmy, MIN_IDEA_STEPS) so the key engine and this free agent are
+  // held to exactly the same standard; here we only validate the shape of
+  // what survived (strings, count) — and a TRUNCATED reply keeps whatever
+  // steps survived the cut (see recoverTruncatedIdea: an honest idea beats a
+  // lost day).
   const analysis = typeof idea.analysis === 'string' && idea.analysis.trim().length >= 40 && idea.analysis.trim().length <= 1100
     ? idea.analysis.trim() : '';
   const measure = typeof idea.measure === 'string' && idea.measure.trim().length >= 20 && idea.measure.trim().length <= 380

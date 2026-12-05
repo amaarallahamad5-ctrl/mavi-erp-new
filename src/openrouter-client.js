@@ -613,7 +613,9 @@ function buildFahmyBody(brief, model, steer = null) {
   return body;
 }
 
-/* Lenient rescue for truncated engine replies (see free-agent-client). */
+/* Lenient rescue for truncated engine replies (see free-agent-client):
+   title + body are recovered as quoted strings, and whatever `steps` survived
+   the cut is salvaged too — an execution plan with no steps is unusable. */
 function recoverTruncatedIdea(text) {
   const src = String(text || '');
   const field = (name) => {
@@ -625,7 +627,23 @@ function recoverTruncatedIdea(text) {
   const body = field('body');
   if (title.length < 8 || title.length > 160) return null;
   if (body.length < 150 || body.length > 2200) return null;
-  return { title, body, steps: [], analysis_ar: '', measure_ar: '' };
+  const steps = [];
+  const at = src.search(/"steps"\s*:\s*\[/);
+  if (at !== -1) {
+    const open = src.indexOf('[', at);
+    let region = src.slice(open + 1);
+    const close = region.indexOf(']');
+    if (close !== -1) region = region.slice(0, close);
+    const re = /"((?:[^"\\]|\\.)*)"/g;
+    let m;
+    while ((m = re.exec(region)) && steps.length < 8) {
+      let v = '';
+      try { v = JSON.parse('"' + m[1] + '"'); } catch (_) { continue; }
+      v = String(v).trim();
+      if (v.length >= 3 && v.length <= 220) steps.push(v);
+    }
+  }
+  return { title, body, steps, analysis_ar: '', measure_ar: '' };
 }
 
 function parseFahmyResponse(status, rawBuffer, secret, fallbackModel) {

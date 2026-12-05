@@ -302,14 +302,41 @@ const garbageStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.s
   try { F.toggleExecStep(execDay, 99); } catch (err) { threw = err.code || ''; }
   assert.strictEqual(threw, 'fahmy_step_out_of_range', 'out-of-range step refuses');
 
-  // 7) truncated engine reply is RESCUED when title+body are intact
+  // 7) truncated engine reply is RESCUED when title+body are intact — and the
+  //    steps that survived the cut are salvaged with them (the owner ticks them
+  //    off one by one, so a plan without steps is not a plan)
   F._testResetAiThrottle();
   run("DELETE FROM fahmy_ideas");
-  const truncContent = '{"analysis":"تحليل مبتور ومقطوع","title":"عنوان كامل واضح للفكرة التجريبية في اختبار الإنقاذ","body":"نص الفكرة الكامل اللي لازم يطول عن الحد المطلوب في التحقق عشان الإنقاذ يشتغل صح ويعدي الفحص الصارم عندنا في النظام بدون أي مشكلة تماما وفيه كفاية حروف عربية بحيث الطول يعدى المئة والخمسين حرف المطلوبة في الفحص بكل سهولة وبدون اي تعقيد في القياس او العد","steps":["خط';
+  const truncContent = '{"analysis":"تحليل مبتور ومقطوع","title":"عنوان كامل واضح للفكرة التجريبية في اختبار الإنقاذ","body":"نص الفكرة الكامل اللي لازم يطول عن الحد المطلوب في التحقق عشان الإنقاذ يشتغل صح ويعدي الفحص الصارم عندنا في النظام بدون أي مشكلة تماما وفيه كفاية حروف عربية بحيث الطول يعدى المئة والخمسين حرف المطلوبة في الفحص بكل سهولة وبدون اي تعقيد في القياس او العد","steps":["خطوة أولى مكتملة في الاختبار","خطوة تانية عملية للاختبار","خط';
   const truncStub = () => Promise.resolve({ status: 200, raw: Buffer.from(truncContent) });
   const rescued = await F.ensureTodayIdea({ transport: () => Promise.reject(new Error('key engine down')), freeTransport: truncStub });
   assert.strictEqual(rescued.source, 'ai', 'a truncated reply must be rescued when title+body are intact');
   assert.ok(rescued.title_ar.includes('عنوان كامل'), 'the rescued title survives');
+  assert.strictEqual(rescued.steps.length, 2, 'the steps that survived the truncation are salvaged, got: ' + JSON.stringify(rescued.steps));
+
+  // 7b) a COMPLETE reply that ignores the steps contract is refused outright:
+  //     an idea she cannot tick off would be a dead card in the notebook, so the
+  //     chain keeps its honesty and the local real-data plan covers the day
+  F._testResetAiThrottle();
+  run("DELETE FROM fahmy_ideas");
+  const noStepsContent = JSON.stringify({
+    analysis: 'تحليل كامل بدون خطوات تنفيذ: القراءة سليمة لكن الخطة ناقصة تمامًا من الرد',
+    title: 'فكرة كاملة بدون أي خطوات تنفيذ مرفقة معها',
+    body: 'نص الفكرة الكامل والطويل الكافي الذي يعدى الحد الأدنى المطلوب في الفحص بوضوح تام وبكفاية من الحروف العربية ليمر بنجاح في جميع فحوص النظام الصارمة الموجودة لدينا بدون أي استثناء whatsoever ويعدي التحقق بنجاح كامل.',
+  });
+  const noStepsStub = () => Promise.resolve({ status: 200, raw: Buffer.from(JSON.stringify({
+    model: 'deepseek/deepseek-v3.2:free',
+    choices: [{ message: { content: noStepsContent }, finish_reason: 'stop' }],
+  })) });
+  // BOTH engines are held to the same gate: the free agent AND the saved-key
+  // engine each come back with a complete-but-planless reply, and neither may
+  // land it in the notebook — the honest local plan covers the day instead.
+  const refused = await F.ensureTodayIdea({ transport: noStepsStub, freeTransport: noStepsStub });
+  assert.strictEqual(refused.source, 'real-data', 'a reply without executable steps must never become the day idea');
+  assert.ok(Array.isArray(refused.steps) && refused.steps.length >= 2, 'the local fallback plan is executable');
+  const refusedStatus = F.aiStatusSummary();
+  assert.strictEqual(refusedStatus.ok, false, 'the refusal is recorded honestly, not hidden');
+  assert.ok(refusedStatus.error.includes('incomplete_idea_steps'), 'the recorded reason names the missing steps, got: ' + refusedStatus.error);
 
   // 8) honest AI-attempt status: failure records an Arabic reason, success records ok
   F._testResetAiThrottle();
