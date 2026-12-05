@@ -88,6 +88,20 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     assert(!sitemap.includes('DRESS1'));
     assert(!sitemap.includes('?lang=en'));
 
+    // 3b. Trailing-slash hygiene: the SAME page must never answer at two URLs.
+    //     `/store/product/X/` 301s to the canonical no-slash URL (query kept),
+    //     while `/store/` — which IS canonical — keeps serving 200.
+    const slashProd = await fetch(base + '/store/product/SK-01/', { redirect: 'manual' });
+    assert.equal(slashProd.status, 301, 'trailing-slash product URL must 301');
+    assert.equal(slashProd.headers.get('location'), '/store/product/SK-01');
+    const slashQ = await fetch(base + '/store/returns/?from=guide', { redirect: 'manual' });
+    assert.equal(slashQ.status, 301, 'trailing-slash with query must 301');
+    assert.equal(slashQ.headers.get('location'), '/store/returns?from=guide');
+    const canonicalHome = await fetch(base + '/store/', { redirect: 'manual' });
+    assert.equal(canonicalHome.status, 200, '/store/ (canonical) must NOT redirect');
+    const canonicalProd = await fetch(base + '/store/product/SK-01');
+    assert.equal(canonicalProd.status, 200, 'the no-slash product URL still renders');
+
     // 4. Verify storefront HTML metadata, JSON-LD, video embed, CSP media-src, and no fbq.
     const storeRes = await fetch(base + '/store/');
     assert.equal(storeRes.status, 200);

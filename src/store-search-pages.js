@@ -6,6 +6,20 @@ const path = require('path');
 const publicCache = require('./public-cache');
 module.exports = function ({get, all}) {
  const r=express.Router();
+ /* Trailing-slash hygiene (SEO): Express non-strict routing makes
+    `/store/product/X/` match the `/store/product/:id` route, so the SAME page
+    used to answer at two URLs — duplicate content for crawlers. The canonical
+    tag already points at the no-slash form; a 301 makes the preference
+    explicit and keeps all ranking signals on one URL. `/store/` itself IS the
+    canonical home and is exempt. Query strings survive the redirect. */
+ r.use((req,res,next)=>{
+  const p=req.path;
+  if(p.startsWith('/store/')&&p.endsWith('/')&&p!=='/store/'){
+   const qs=req.originalUrl.includes('?')?req.originalUrl.slice(req.originalUrl.indexOf('?')):'';
+   return res.redirect(301,p.slice(0,-1)+qs);
+  }
+  next();
+ });
  const localCache=new Map();
  let lastVer=publicCache.getCatalogueVersion();
  function routerCache(key,ttlMs,fn){
