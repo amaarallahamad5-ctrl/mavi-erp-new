@@ -178,19 +178,52 @@ function requireOwner(req, res, next) {
 
 /* ---------- CSRF for state-changing GET ----------
    `SameSite=lax` cookies ARE sent on a top-level cross-site GET navigation, so
-   any GET that mutates state is reachable from a foreign page. Such a page can
-   NEVER set a custom header (CORS would have to preflight and be approved), so
-   requiring one proves the call came from our own frontend — which already
-   sends `X-Mavi-Token` (and sometimes `Authorization`) on every request. */
+   any GET that mutates state is reachable from a foreign page. We accept three
+   PROOFS that the call came from our own frontend — a request must present at
+   least one, otherwise it is refused (fail closed):
+
+   1. our custom header (`X-Mavi-Token` / `Authorization: Bearer`). A foreign
+      page can NEVER set a custom header (there is no CORS middleware approving
+      cross-origin calls), and the SPA sends it whenever a token is in memory —
+      i.e. right after login.
+
+   2. `Sec-Fetch-Site: same-origin` — browser-attested Fetch Metadata that a
+      page cannot forge. This is the proof that matters AFTER A PAGE REFRESH:
+      the legacy localStorage token is deliberately deleted (admin/index.html)
+      and `/me` returns only the user, so the admin SPA is cookie-only until
+      the next login — the design intent (the httpOnly cookie IS the persistent
+      credential). There is no CORS middleware, so the ONLY way a foreign page
+      can carry our lax cookie is a top-level navigation, and the browser
+      stamps exactly that as `cross-site`. Sibling-subdomain (`same-site`),
+      unattributed (`none`) and absent metadata are all refused.
+
+   3. a same-origin `Referer` — fallback for browsers predating Fetch
+      Metadata. A foreign page referrers a different host, and `no-referrer`
+      yields nothing at all, so both attack shapes fail closed. */
 function hasAntiCsrfHeader(req) {
   const xm = req.headers['x-mavi-token'];
   if (typeof xm === 'string' && xm.trim()) return true;
   const h = req.headers.authorization;
   return typeof h === 'string' && h.startsWith('Bearer ');
 }
-function requireAntiCsrfHeader(req, res, next) {
-  if (!hasAntiCsrfHeader(req)) {
-    return res.status(403).json({ error: 'csrf_header_required', message: 'رأس الحماية المطلوب مفقود' });
+function hasSameOriginProof(req) {
+  if (hasAntiCsrfHeader(req)) return true;
+  const sfs = req.headers['sec-fetch-site'];
+  // Present but not `same-origin` is AUTHORITATIVE (the browser said it): a
+  // cross-site navigation, a sibling subdomain or an unattributed request.
+  if (typeof sfs === 'string' && sfs) return sfs === 'same-origin';
+  const ref = req.headers.referer || req.headers.referrer;
+  if (typeof ref === 'string' && ref) {
+    try {
+      const host = String(req.headers.host || '').toLowerCase();
+      return !!host && new URL(ref).host.toLowerCase() === host;
+    } catch (_) { return false; }
+  }
+  return false;
+}
+function requireSameOriginProof(req, res, next) {
+  if (!hasSameOriginProof(req)) {
+    return res.status(403).json({ error: 'same_origin_required', message: 'مفيش إثبات إن الطلب جاي من موقعنا' });
   }
   next();
 }
@@ -244,6 +277,6 @@ module.exports = { latestCodeFor, throttled, noteFailure, clearFailures,
                    adminThrottled, adminFailure, adminClear, setSessionCookie, clearSessionCookie,
   hashPassword, verifyPassword, createSession, destroySession, readToken, resolve,
   attachUser, requireCustomer, requireStaff, requireOwner,
-  hasAntiCsrfHeader, requireAntiCsrfHeader,
+  hasAntiCsrfHeader, hasSameOriginProof, requireSameOriginProof,
   issueOtp, consumeOtp, pruneExpired, sha256,
 };

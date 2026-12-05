@@ -102,20 +102,44 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const hdrs = { 'X-Mavi-Token': ownerToken };
     const cookieOnly = { Cookie: ownerCookie };
 
-    // 3a. backup: a cross-site navigation can carry the cookie but never the header
+    // 3a. backup: a cross-site navigation can carry the cookie but never the
+    //     header, and it is browser-stamped `cross-site` — refused either way
     const backupCookie = await get('/api/admin/system/backup', cookieOnly);
-    assert.strictEqual(backupCookie.status, 403, 'a cookie-only backup download must be refused');
-    assert.strictEqual((await backupCookie.json()).error, 'csrf_header_required');
+    assert.strictEqual(backupCookie.status, 403, 'a bare cookie-only backup download must be refused');
+    assert.strictEqual((await backupCookie.json()).error, 'same_origin_required');
+    const backupCross = await get('/api/admin/system/backup', { ...cookieOnly, 'Sec-Fetch-Site': 'cross-site' });
+    assert.strictEqual(backupCross.status, 403, 'a cross-site navigation must be refused');
+    const backupSibling = await get('/api/admin/system/backup', { ...cookieOnly, 'Sec-Fetch-Site': 'same-site' });
+    assert.strictEqual(backupSibling.status, 403, 'a sibling-subdomain request must be refused');
+    const backupNone = await get('/api/admin/system/backup', { ...cookieOnly, 'Sec-Fetch-Site': 'none' });
+    assert.strictEqual(backupNone.status, 403, 'unattributed metadata must fail closed');
+    const backupForeignRef = await get('/api/admin/system/backup', { ...cookieOnly, Referer: 'https://evil.example/steal' });
+    assert.strictEqual(backupForeignRef.status, 403, 'a foreign Referer must be refused');
     const backupOk = await get('/api/admin/system/backup', { ...cookieOnly, ...hdrs });
     assert.strictEqual(backupOk.status, 200, 'the real frontend must still download its backup');
     assert.ok(backupOk.headers.get('x-mavi-backup-sha256'), 'the backup must still be a real snapshot');
     await backupOk.arrayBuffer(); // release the stream
+
+    // 3a'. THE PAGE-REFRESH SHAPE: after a reload the SPA holds no token in
+    //      memory (the legacy localStorage token is deleted on purpose and /me
+    //      returns only the user), so it calls the API cookie-only — but as our
+    //      OWN page the browser stamps `Sec-Fetch-Site: same-origin`, which
+    //      restores the backup button instead of breaking it.
+    const backupRefreshed = await get('/api/admin/system/backup', { ...cookieOnly, 'Sec-Fetch-Site': 'same-origin' });
+    assert.strictEqual(backupRefreshed.status, 200, 'the refreshed cookie-only admin page must still download its backup');
+    assert.ok(backupRefreshed.headers.get('x-mavi-backup-sha256'), 'and it must still be a real snapshot');
+    await backupRefreshed.arrayBuffer();
+    const backupOwnRef = await get('/api/admin/system/backup', { ...cookieOnly, Referer: BASE + '/admin/' });
+    assert.strictEqual(backupOwnRef.status, 200, 'a same-origin Referer is an accepted proof for older browsers');
+    await backupOwnRef.arrayBuffer();
 
     // 3b. login-code (writes an audit entry)
     const codeCookie = await get('/api/admin/customers/1/login-code', cookieOnly);
     assert.strictEqual(codeCookie.status, 403, 'a cookie-only login-code read must be refused');
     const codeOk = await get('/api/admin/customers/1/login-code', { ...cookieOnly, ...hdrs });
     assert.ok(codeOk.status !== 403, `the header must restore access, got ${codeOk.status}`);
+    const codeRefreshed = await get('/api/admin/customers/1/login-code', { ...cookieOnly, 'Sec-Fetch-Site': 'same-origin' });
+    assert.ok(codeRefreshed.status !== 403, `the refreshed page must keep access, got ${codeRefreshed.status}`);
 
     // 3c. GET /office/jobs: the listing stays readable, the SIDE EFFECTS do not run
     const created = await post('/api/admin/office/jobs', {
@@ -127,9 +151,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(Array.isArray(listCookie.jobs), 'a cookie-only listing must still work (it is read-only)');
     const cookieJob = listCookie.jobs.find((j) => j.id === probeId);
     assert.strictEqual(cookieJob.status, 'queued', 'a cross-site GET must NOT trigger the auto-prepare side effect');
+    const listCross = await (await get('/api/admin/office/jobs', { ...cookieOnly, 'Sec-Fetch-Site': 'cross-site' })).json();
+    assert.strictEqual(listCross.jobs.find((j) => j.id === probeId).status, 'queued', 'a cross-site navigation must NOT drive the queue');
     const listHdr = await (await get('/api/admin/office/jobs', { ...cookieOnly, ...hdrs })).json();
     const hdrJob = listHdr.jobs.find((j) => j.id === probeId);
     assert.strictEqual(hdrJob.status, 'review', `our own frontend must keep the side effect, got ${hdrJob.status}`);
+    // ...and so must the refreshed cookie-only page (same-origin metadata)
+    const created2 = await post('/api/admin/office/jobs', {
+      kind: 'daily_ops_triage', payload: {}, idempotency_key: 'csrf-side-effect-probe-2',
+    }, hdrs);
+    const probe2Id = (await created2.json()).job.id;
+    const listRefreshed = await (await get('/api/admin/office/jobs', { ...cookieOnly, 'Sec-Fetch-Site': 'same-origin' })).json();
+    assert.strictEqual(listRefreshed.jobs.find((j) => j.id === probe2Id).status, 'review',
+      'the refreshed admin page must keep the auto-prepare side effect');
 
     // 3d. staff still cannot reach the owner-only routes at all
     const staffLogin = await post('/api/admin/auth/login', { email: 'staff@mavi.eg', password: 'mavi-staff' });

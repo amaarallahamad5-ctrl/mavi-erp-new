@@ -466,12 +466,15 @@ router.get('/jobs', A.requireStaff, async (req, res) => {
     //    the full picture;
     // 3) lazy retention: decided drafts older than 7 days are removed
     //    automatically (audit trail preserved; active jobs untouched).
-    // CSRF: a cross-site GET carries the lax admin cookie but can NEVER set a
-    // custom header, so the side effects below (lazy weekly enqueue, AI
-    // preparation, retention purge) run only for callers that prove they are
-    // our own frontend. The listing itself stays read-only, so cookie-only
-    // clients keep working and a foreign page can no longer drive the queue.
-    if (actor.role === 'owner' && A.hasAntiCsrfHeader(req)) {
+    // CSRF: a cross-site TOP-LEVEL navigation carries the lax admin cookie but
+    // can NEVER set a custom header and is browser-stamped `cross-site`, so the
+    // side effects below (lazy weekly enqueue, AI preparation, retention purge)
+    // run only for callers that prove they are our own frontend (our token
+    // header, or `Sec-Fetch-Site: same-origin` — the cookie-only state the SPA
+    // is in after a page refresh, when no token is in memory). The listing
+    // itself stays read-only, so cookie-only clients keep working and a foreign
+    // page can no longer drive the queue.
+    if (actor.role === 'owner' && A.hasSameOriginProof(req)) {
       try { defaultEngine.lazyWeeklyCareEnqueue(actor); } catch (_) { /* best-effort */ }
       try {
         const orClient = require('./openrouter-client');

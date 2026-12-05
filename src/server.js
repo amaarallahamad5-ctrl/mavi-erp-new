@@ -602,7 +602,7 @@ admin.get('/stock', A.requireStaff, (req, res) => {
 /* ---- customers (staff can see contact details + measurements, per the matrix) ---- */
 /* Owner help: hand a customer a login code (when they forgot their password
    and WhatsApp automation isn't connected). Owner only — never staff. */
-admin.get('/customers/:id/login-code', A.requireOwner, A.requireAntiCsrfHeader, (req, res) => {
+admin.get('/customers/:id/login-code', A.requireOwner, A.requireSameOriginProof, (req, res) => {
   const c = get('SELECT * FROM customers WHERE id = ?', Number(req.params.id));
   if (!c) return bad(res, 404, 'not_found', 'العميلة مش موجودة');
   const row = A.latestCodeFor(c.phone);
@@ -981,7 +981,7 @@ try {
 } catch (_) {}
 
 let backupBusy = false;
-admin.get('/system/backup', A.requireOwner, A.requireAntiCsrfHeader, async (req, res) => {
+admin.get('/system/backup', A.requireOwner, A.requireSameOriginProof, async (req, res) => {
   // SQLite's backup API captures committed WAL changes in a consistent snapshot.
   // Stage snapshot on the persistent DB volume (not RAM-backed /tmp tmpfs) when writable,
   // serialize concurrent requests, and never record `last_backup` unless streaming completes.
