@@ -14,6 +14,7 @@ const reports = require('./reporting');
 const { validDate } = require('./business-date');
 const publicCache = require('./public-cache');
 const { stagingMiddleware, isStagingMode } = require('./staging-guard');
+const { DEFAULT_CSP, PREVIEW_CSP, SHARE_CARD_PRINT_SCRIPT, SANDBOX_PREVIEW_FLAG_SCRIPT } = require('./csp');
 
 const app = express();
 // Health checks do not parse user cookies or depend on authentication.
@@ -86,9 +87,7 @@ function ipThrottled(req, scope, limit) {
   }
   return false;
 }
-const DEFAULT_CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://analytics.google.com https://*.analytics.google.com; worker-src 'self'; manifest-src 'self'";
 const IS_SANDBOX_PREVIEW = (process.env.MAVI_SANDBOX_PREVIEW === '1' || process.env.MAVI_PREVIEW_AUTO_ADMIN === '1') && process.env.NODE_ENV !== 'production';
-const PREVIEW_CSP = DEFAULT_CSP.replace("frame-ancestors 'none'", 'frame-ancestors *');
 
 app.use((req, res, next) => {
   if (process.env.NODE_ENV === 'production' && req.path !== '/healthz' && req.get('x-forwarded-proto') === 'http') {
@@ -1129,7 +1128,7 @@ admin.get('/system/share-card', ownerByCookie, (req, res) => {
     <div class="link">${escHtml(shop)}</div>
     <a class="wa" href="https://wa.me/201013979358?text=${encodeURIComponent('أهلاً Mavi 🤍 عايزة أطلب — ' + shop)}">ابعتيها على واتساب</a>
   </div>
-  <script>if(location.search.includes('print'))window.print();</script>
+  <script>${SHARE_CARD_PRINT_SCRIPT}</script>
 </body></html>`);
 });
 
@@ -1387,7 +1386,7 @@ app.get('/admin/', (_req, res) => {
   if (!IS_SANDBOX_PREVIEW) return res.sendFile(adminHtmlPath);
   res.set('Cache-Control', 'no-store, max-age=0');
   const raw = require('fs').readFileSync(adminHtmlPath, 'utf8');
-  res.type('html').send(raw.replace('<head>', '<head><script>window.__MAVI_SANDBOX_PREVIEW=true;</script>'));
+  res.type('html').send(raw.replace('<head>', '<head><script>' + SANDBOX_PREVIEW_FLAG_SCRIPT + '</script>'));
 });
 app.get('/admin', (_req, res) => res.redirect('/admin/'));
 

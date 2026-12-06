@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
+const { sha256Source, extractInlineScripts } = require('./csp');
 
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\0', 'utf8');
 const DISK_SAFETY_MARGIN = 16 * 1024 * 1024; // 16 MiB headroom for WAL/SHM after cutover
@@ -79,12 +80,21 @@ function start() {
 
   const page = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>استعادة MAVI</title><style>body{font-family:Arial;margin:3em auto;max-width:34em;padding:1em;line-height:1.8} input,button{display:block;margin:.8em 0;padding:.8em;max-width:100%}button{background:#382c42;color:white;border:0;border-radius:6px}.mono{font-family:monospace;direction:ltr;display:inline-block}</style><h1>استعادة نسخة MAVI</h1><p>اختاري ملف النسخة الاحتياطية من جهازك (حتى ${maxMib} ميجابايت). الملف يُفحص ويُحفظ كملف جديد مستقل باسم <span class="mono">${targetName}</span> دون استبدال الملف الحالي.</p><label>رمز الاستعادة<input id="secret" type="password" autocomplete="off"></label><label>ملف قاعدة البيانات<input id="file" type="file" accept=".db,.sqlite,.sqlite3"></label><button id="go">رفع النسخة وفحصها</button><p id="msg"></p><script>document.getElementById('go').onclick=async()=>{const b=document.getElementById('go'),f=document.getElementById('file').files[0],s=document.getElementById('secret').value,m=document.getElementById('msg');if(!f||!s){m.textContent='اختاري الملف وأدخلي الرمز';return}b.disabled=true;m.textContent='جارٍ الرفع والفحص...';try{let r=await fetch('/import',{method:'POST',headers:{'Authorization':'Bearer '+s,'Content-Type':'application/octet-stream'},body:f,cache:'no-store'});let t=await r.text();let sha=r.headers.get('x-mavi-restored-sha256')||'';let dst=r.headers.get('x-mavi-restored-file')||'${targetName}';m.textContent=r.ok?('تم حفظ النسخة وفحصها في '+dst+(sha?' (SHA-256: '+sha.slice(0,16)+'…)':'')+'. لا تضغطي مرة أخرى؛ ارجعي للتعليمات لتفعيلها.'):'لم تكتمل العملية: '+t}catch(e){m.textContent='تعذر الاتصال؛ لا تعيدي المحاولة قبل مراجعة السجلات.'}finally{b.disabled=false}};</script></html>`;
 
+  /* The page script embeds ${targetName}, so its CSP hash can only be
+     computed from the fully built string — never precomputed. */
+  const pageScripts = extractInlineScripts(page);
+  if (pageScripts.length !== 1) {
+    console.error('[migration] inline-script extraction found ' + pageScripts.length + ' scripts (expected 1)');
+    process.exit(1);
+  }
+  const pageScriptHash = sha256Source(pageScripts[0]);
+
   const server = http.createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+      "default-src 'none'; script-src " + pageScriptHash + "; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
     );
 
     if (req.method === 'GET' && req.url === '/') {

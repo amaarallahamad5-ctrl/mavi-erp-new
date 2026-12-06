@@ -8,8 +8,7 @@
       (src/web-alerts.js), Google Analytics script/CSP, and OpenRouter AI. */
 const A = require('./auth');
 const { get } = require('./db');
-
-const STAGING_CSP = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; manifest-src 'self'";
+const { STAGING_CSP } = require('./csp');
 
 const OUTBOUND_TELEMETRY = {
   total_network_attempts: 0,
