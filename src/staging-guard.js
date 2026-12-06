@@ -18,11 +18,13 @@ const OUTBOUND_TELEMETRY = {
     web_push: 0,
     google_analytics: 0,
     openrouter_ai: 0,
+    indexnow: 0,
   },
   network_attempts_by_channel: {
     twilio_whatsapp: 0,
     web_push: 0,
     openrouter_ai: 0,
+    indexnow: 0,
   },
 };
 
@@ -99,6 +101,10 @@ function outboundPolicySummary() {
       openrouter_ai: {
         disabled_in_staging: true,
         active: false,
+      },
+      indexnow: {
+        disabled_in_staging: true,
+        active: require('./indexnow').isEnabled(),
       },
     },
   };

@@ -3,6 +3,13 @@ const crypto = require('node:crypto');
 
 const store = new Map();
 let catalogueVer = 0;
+/* Optional observers of catalogue changes (e.g. IndexNow pings). Registered
+   once at boot by the server; never registered in tests unless asked for.
+   A listener that throws must not break the invalidation itself. */
+const catalogueListeners = [];
+function onCatalogueChange(fn) {
+  if (typeof fn === 'function') catalogueListeners.push(fn);
+}
 
 function makeEtag(payload) {
   const buf = Buffer.isBuffer(payload) ? payload : Buffer.from(String(payload));
@@ -42,6 +49,9 @@ function invalidateCatalogue() {
   invalidatePrefix('sitemap_xml:');
   store.delete('store_home_html');
   invalidatePrefix('product_page:');
+  for (const fn of catalogueListeners) {
+    try { fn(); } catch (err) { console.error('[public-cache] catalogue listener failed:', err && err.message); }
+  }
 }
 
 function getCatalogueVersion() {
@@ -65,4 +75,5 @@ module.exports = {
   invalidateReviews,
   invalidateAll,
   getCatalogueVersion,
+  onCatalogueChange,
 };

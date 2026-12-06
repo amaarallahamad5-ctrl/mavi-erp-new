@@ -27,6 +27,23 @@ app.get('/healthz', (_req, res) => {
 require('./health-monitor').startLocalHealthProbe();
 require('./office-fahmy').startGeoWatcher(); // فهمي watches the visibility stack 24/7 (owner request 1.12)
 require('./office-scheduler').startOfficeScheduler(); // الشركة التسويقية التلقائية: مسودات يومية + أسبوعية للمراجعة فقط
+/* IndexNow — instant re-indexing ping for Bing/Yandex/etc. Fully opt-in
+   (MAVI_INDEXNOW=1 + production + not staging), so tests and staging stay
+   offline. The key file `/{key}.txt` is served here so engines can verify
+   ownership; the ping itself fires whenever the storefront catalogue changes. */
+const indexNow = require('./indexnow').create({
+  listUrls: () => {
+    const origin = require('./public-origin').getOrigin();
+    const urls = ['/store/', '/store/custom-design', '/store/returns', '/sitemap.xml'];
+    try {
+      for (const row of all("SELECT id FROM styles WHERE active=1 AND type='made'")) {
+        urls.push('/store/product/' + encodeURIComponent(row.id));
+      }
+    } catch (err) { console.error('[indexnow] catalogue list failed:', err && err.message); }
+    return urls.map((p) => origin + p);
+  },
+});
+publicCache.onCatalogueChange(() => indexNow.notifyCatalogue());
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 3000;
@@ -106,6 +123,12 @@ app.use((req, res, next) => {
   next();
 });
 app.use(stagingMiddleware);
+
+// IndexNow ownership key file (registered after stagingMiddleware so staging
+// never exposes it). Engines fetch `/{key}.txt` to verify domain ownership.
+app.get(indexNow.keyPath, (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400').type('text/plain; charset=utf-8').send(indexNow.key);
+});
 
 // Large image uploads are accepted one at a time to limit peak memory on small hosts.
 let imageUploadBusy = false;
