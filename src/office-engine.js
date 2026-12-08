@@ -249,6 +249,11 @@ function chunkedBlobSha256(stmt, rowKey, byteLen) {
 
 function canonical(value) {
   if (value === null || typeof value !== 'object') {
+    /* JSON.stringify(undefined) returns the JS value `undefined`, which string
+       concatenation turns into the literal text `undefined` — that produced an
+       INVALID JSON blob in execution_result and crashed the reader (JSON.parse).
+       Map undefined → null so every stored blob always parses. */
+    if (value === undefined) return 'null';
     if (typeof value === 'number' && !Number.isFinite(value)) {
       throw new PolicyError('non_finite_number', 'قيمة رقمية غير صالحة');
     }

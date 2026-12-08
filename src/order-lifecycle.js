@@ -312,7 +312,10 @@ function setPromiseDateOnly(code, newDate, actorId){
   if(['delivered','cancelled'].includes(o.status))problem(409,'لا يمكن تعديل موعد تسليم أوردر متسلم أو ملغي');
   const date=String(newDate||'').trim();if(date&&!validDate(date))problem(400,'موعد التسليم غير صالح');
   const old=o.promise_date||null;const next=date||null;
-  if(String(old??'')===String(next??''))return{changed:false,old_date:old,new_date:next,revision:digest(state)};
+  /* Idempotent retry (same date): still return the FULL shape — callers read
+     `code`/`verified`, and a missing key became `undefined` inside the stored
+     execution_result (invalid JSON) the last time this path ran. */
+  if(String(old??'')===String(next??''))return{changed:false,code:o.code,old_date:old,new_date:next,verified:true,revision:digest(state)};
   run("UPDATE orders SET promise_date=?,updated_at=datetime('now') WHERE id=?",next,o.id);
   audit('order',o.id,'promise_date_changed',actorId||'office-action',{old_date:old,new_date:next});
   const after=find(code);

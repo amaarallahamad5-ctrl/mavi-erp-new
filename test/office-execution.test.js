@@ -314,7 +314,7 @@ function digest(value) {
     const retry = await api('POST', `/jobs/${fJobId}/execute`, ownerT, {});
     assert.strictEqual(retry.status, 200);
     const retriedJob = (await retry.json()).job;
-    assert.strictEqual(retriedJob.execution, 'verified');
+    assert.strictEqual(retriedJob.execution, 'verified', 'retry body: ' + JSON.stringify(retriedJob));
     assert.strictEqual(retriedJob.execution_result.new_date, '2026-12-10');
     const editState3 = await (await fetch(`${BASE}/api/admin/orders/${CODE_FAIL}/edit`, { headers: { 'X-Mavi-Token': ownerT } })).json();
     assert.strictEqual(editState3.order.promise_date, '2026-12-10');
