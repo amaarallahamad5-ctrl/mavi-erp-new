@@ -165,7 +165,25 @@ module.exports = function ({get, all}) {
     // GEO: inject the LIVE catalogue into the template's existing ClothingStore
     // entity (@id .../store/#store) — AI answer engines and Google read
     // makesOffer to ground what MAVI actually sells. Single entity, no dup.
-    const offers=rows.map(item=>({'@type':'Offer',itemOffered:{'@type':'Product',name:item.name,sku:item.id},price:Number(item.sale_price??item.price),priceCurrency:'EGP'}));
+    /* Product snippets need COMPLETE entities: GSC flagged the previous
+       name+sku-only items as "22 invalid items" on the home page. Shape
+       mirrors the product-page graph (url/brand/image/full offer). */
+    const photos=all('SELECT style_id,id FROM style_images ORDER BY is_primary DESC,id')||[];
+    const primaryPhoto=new Map();
+    for(const ph of photos)if(!primaryPhoto.has(ph.style_id))primaryPhoto.set(ph.style_id,ph.id);
+    const priceValidUntil=new Date(Date.now()+365*864e5).toISOString().slice(0,10);
+    const offers=rows.map(item=>{
+      const productUrl=origin+productPath(item.id);
+      const price=Number(item.sale_price??item.price);
+      const photoId=primaryPhoto.get(item.id);
+      const product={'@type':'Product',name:item.name,sku:item.id,url:productUrl,
+       brand:{'@type':'Brand',name:'MAVI'},
+       image:[photoId?origin+'/api/catalogue/images/'+Number(photoId):defaultOg],
+       offers:{'@type':'Offer',url:productUrl,price,priceCurrency:'EGP',
+        availability:'https://schema.org/MadeToOrder',itemCondition:'https://schema.org/NewCondition',
+        priceValidUntil,seller:{'@id':origin+'/store/#store'}}};
+      return {'@type':'Offer',itemOffered:product,price,priceCurrency:'EGP'};
+     });
     const withLd=template.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/,(m0,a,body,c)=>{
       try {
         const doc=JSON.parse(body);

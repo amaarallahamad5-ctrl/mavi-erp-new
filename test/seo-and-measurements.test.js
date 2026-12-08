@@ -122,6 +122,29 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     assert.equal(howTo.step.length, 7);
     assert(howTo.step.some(s => s.name.includes('عرض الكتف')));
 
+    // GSC regression ("22 invalid items"): every Product entity on the home
+    // page must be a complete rich-result candidate — url, brand, image and
+    // an offer with price/currency/availability — wherever it sits in the graph.
+    const homeProducts = [];
+    (function walkLd(n) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(walkLd);
+      if (n['@type'] === 'Product') homeProducts.push(n);
+      Object.values(n).forEach(walkLd);
+    })(storeLd);
+    assert(homeProducts.length >= 1, 'home page must expose Product entities');
+    for (const p of homeProducts) {
+      assert(p.name && p.sku, 'product missing name/sku');
+      assert(p.url, `product ${p.sku} missing url`);
+      assert(p.brand && p.brand.name, `product ${p.sku} missing brand`);
+      assert(Array.isArray(p.image) && p.image.length && p.image[0], `product ${p.sku} missing image`);
+      const o = p.offers;
+      assert(o && o['@type'] === 'Offer', `product ${p.sku} missing offers`);
+      assert(typeof o.price === 'number' && o.price > 0, `product ${p.sku} missing price`);
+      assert.strictEqual(o.priceCurrency, 'EGP', `product ${p.sku} missing priceCurrency`);
+      assert(o.availability, `product ${p.sku} missing availability`);
+    }
+
     // 5. Verify /store/custom-design and /store/returns JSON-LD and content.
     for (const p of ['/store/custom-design', '/store/returns']) {
       const r = await fetch(base + p);
