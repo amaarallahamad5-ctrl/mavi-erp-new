@@ -176,13 +176,18 @@ module.exports = function ({get, all}) {
       const productUrl=origin+productPath(item.id);
       const price=Number(item.sale_price??item.price);
       const photoId=primaryPhoto.get(item.id);
+      /* ONE complete offer shape shared by both levels: the inner offer
+         (Product.offers — Google's rich-result requirement) and the outer
+         makesOffer wrapper (GEO for AI engines). The wrapper previously
+         carried only price+currency, which GSC flagged as incomplete fields. */
+      const offer={'@type':'Offer',url:productUrl,price,priceCurrency:'EGP',
+        availability:'https://schema.org/MadeToOrder',itemCondition:'https://schema.org/NewCondition',
+        priceValidUntil,seller:{'@id':origin+'/store/#store'}};
       const product={'@type':'Product',name:item.name,sku:item.id,url:productUrl,
        brand:{'@type':'Brand',name:'MAVI'},
        image:[photoId?origin+'/api/catalogue/images/'+Number(photoId):defaultOg],
-       offers:{'@type':'Offer',url:productUrl,price,priceCurrency:'EGP',
-        availability:'https://schema.org/MadeToOrder',itemCondition:'https://schema.org/NewCondition',
-        priceValidUntil,seller:{'@id':origin+'/store/#store'}}};
-      return {'@type':'Offer',itemOffered:product,price,priceCurrency:'EGP'};
+       offers:{...offer}};
+      return {...offer,itemOffered:product};
      });
     const withLd=template.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/,(m0,a,body,c)=>{
       try {

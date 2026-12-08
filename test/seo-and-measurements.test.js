@@ -145,6 +145,34 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
       assert(o.availability, `product ${p.sku} missing availability`);
     }
 
+    // Every Offer in the graph — inner (Product.offers) AND the outer
+    // makesOffer wrapper — must carry the full field set GSC renders:
+    // missing availability/seller/priceValidUntil on the wrapper showed up
+    // as incomplete-field warnings in Search Console.
+    const homeOffers = [];
+    (function walkOffers(n) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(walkOffers);
+      if (n['@type'] === 'Offer') homeOffers.push(n);
+      Object.values(n).forEach(walkOffers);
+    })(storeLd);
+    assert(homeOffers.length >= homeProducts.length, 'expected both offer levels');
+    for (const o of homeOffers) {
+      assert(typeof o.price === 'number' && o.price > 0, 'offer missing price');
+      assert.strictEqual(o.priceCurrency, 'EGP', 'offer missing priceCurrency');
+      assert(o.url && o.url.startsWith('https://'), 'offer missing url');
+      assert(o.availability, 'offer missing availability');
+      assert(o.itemCondition, 'offer missing itemCondition');
+      assert(o.priceValidUntil, 'offer missing priceValidUntil');
+      assert(o.seller && o.seller['@id'], 'offer missing seller');
+      if ('itemOffered' in o) assert(o.itemOffered && o.itemOffered['@type'] === 'Product', 'outer offer bad itemOffered');
+    }
+    // The GEO wrapper level must exist too: ClothingStore.makesOffer carries
+    // one complete offer per product (this is what AI engines read).
+    const storeNode = (storeLd['@graph'] || []).find((n) => n && n['@type'] === 'ClothingStore');
+    assert(storeNode && Array.isArray(storeNode.makesOffer) && storeNode.makesOffer.length === homeProducts.length,
+      'ClothingStore.makesOffer must wrap every product');
+
     // 5. Verify /store/custom-design and /store/returns JSON-LD and content.
     for (const p of ['/store/custom-design', '/store/returns']) {
       const r = await fetch(base + p);
@@ -189,6 +217,22 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     console.log('PASS: SEO, llms.txt, dynamic sitemap, JSON-LD, OG cover, WebP/video assets, and shoulder measurement tests all passed!');
   } finally {
     child.kill();
-    for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
+    /* Windows: the child's SQLite handle is released asynchronously after
+       kill(); rmSync immediately after raced it (EBUSY flake on the shared
+       data/seo-measurements-test.db path). Wait for the real exit, then
+       retry — cleanup must never fail a test whose assertions all passed. */
+    await new Promise((res) => {
+      const t = setTimeout(res, 3000);
+      child.once('exit', () => { clearTimeout(t); res(); });
+    });
+    for (const s of ['', '-wal', '-shm']) {
+      for (let i = 0; ; i++) {
+        try { fs.rmSync(dbPath + s, { force: true }); break; }
+        catch (e) {
+          if (e.code !== 'EBUSY' || i >= 9) { console.error('cleanup warning:', dbPath + s, e.code); break; }
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      }
+    }
   }
 })().catch(e => { console.error(e); process.exitCode = 1; });
