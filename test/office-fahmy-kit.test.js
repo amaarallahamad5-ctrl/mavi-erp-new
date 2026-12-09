@@ -154,6 +154,12 @@ test('Fahmy kit over the API: full ad + image spec + post, public-safe, owner-on
     assert.ok(spec.subline && spec.subline.length > 5, 'the creative has a subline');
     assert.ok(String(spec.image_url).startsWith('/') || String(spec.image_url).startsWith('http'), 'the creative points at a real image');
     assert.ok(String(spec.link_url).startsWith('/'), 'the creative links to the real store');
+    // creative variety: a rotated composition + a headline that never echoes the ad
+    assert.ok(Number.isInteger(spec.layout) && spec.layout >= 0 && spec.layout < 4, 'the creative carries a rotated layout');
+    assert.ok(Number.isInteger(spec.theme) && spec.theme >= 0 && spec.theme < 3, 'the creative carries a rotated theme');
+    assert.ok(String(spec.kicker || '').length > 3 && String(spec.footer || '').length > 5, 'rotating kicker + footer ride along');
+    assert.notStrictEqual(spec.headline, ad.headline, 'the image never repeats the ad headline verbatim');
+    assert.ok(!/^(لو بتحبي|إيه رأيك)/m.test(idea.post_ar), 'no formulaic opener in the daily post');
 
     // 4) PUBLIC-SAFE: no internal codes / customer data / provider speak
     const kitText = [idea.post_ar, ad.headline, ad.primary_text, spec.headline, spec.subline].join(' ');
@@ -177,4 +183,92 @@ test('Fahmy kit over the API: full ad + image spec + post, public-safe, owner-on
     child.kill('SIGKILL');
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) { /* best-effort */ }
   }
+});
+
+test('Fahmy voice variety: a different style every day, rotated creative, KIT_REV heal', async () => {
+  // 1) both engines are told WHICH voice to use today and which openers to avoid
+  const faSrc = fs.readFileSync(path.join(ROOT, 'src/free-agent-client.js'), 'utf8');
+  const orSrc = fs.readFileSync(path.join(ROOT, 'src/openrouter-client.js'), 'utf8');
+  assert.ok(faSrc.includes('post_style') && orSrc.includes('post_style'), 'both engines receive the daily style object');
+  assert.ok(faSrc.includes('avoid_recent_openers') && orSrc.includes('avoid_recent_openers'), 'both engines receive the recent openers to avoid');
+  assert.ok(faSrc.includes('temperature: 0.6') && orSrc.includes('temperature: 0.6'), 'enough temperature for a human voice, not a template');
+
+  const fahmySrc = fs.readFileSync(path.join(ROOT, 'src/office-fahmy.js'), 'utf8');
+  assert.ok(fahmySrc.includes('const KIT_REV'), 'the kit revision constant exists');
+  assert.ok(fahmySrc.includes('kit_rev INTEGER NOT NULL DEFAULT 0'), 'the kit revision column exists in the schema');
+
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.js'), 'utf8');
+  assert.ok(uiSrc.includes('OF_PALETTES'), 'the renderer carries the brand palettes');
+  assert.ok(uiSrc.includes('layout === 1') && uiSrc.includes('layout === 2') && uiSrc.includes('layout === 3'), 'the renderer draws FOUR distinct compositions');
+
+  // 2) unit: eight consecutive days never repeat an opener, never use the
+  //    banned formulas, keep the link + tags, and rotate layouts/themes
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mavi-voice-'));
+  const dbPath = path.join(tmpDir, 'voice.db');
+  const seeded = spawnSync(process.execPath, ['src/seed.js'], {
+    cwd: ROOT, encoding: 'utf8',
+    env: { ...process.env, DB_PATH: dbPath, AUTO_SEED: '0' },
+  });
+  assert.strictEqual(seeded.status, 0, seeded.stderr);
+  const script = `
+process.env.DB_PATH = ${JSON.stringify(dbPath)};
+process.env.MAVI_FREE_AGENT_ENABLED = '0';
+process.env.MAVI_OPENROUTER_ENABLED = '0';
+const assert = require('assert');
+const F = require(${JSON.stringify(path.join(ROOT, 'src/office-fahmy'))});
+const topics = ['season_push','ready_to_deliver','care_reviews','pending_quotes','channel_gap','late_promises','weekly_channel','arrivals'];
+const days = [];
+for (let i = 0; i < 8; i++) days.push('2026-12-' + String(10 + i).padStart(2, '0'));
+const posts = days.map((d, i) => F.buildLocalPost({ day: d, topic: topics[i] }));
+const openers = posts.map(p => p.split('\\n')[0]);
+for (let i = 1; i < openers.length; i++) {
+  assert.notStrictEqual(openers[i], openers[i - 1], 'consecutive days must open differently: ' + openers[i]);
+}
+for (const p of posts) {
+  assert.ok(p.includes('[رابط المتجر]') && p.includes('#MAVI'), 'every post keeps the link + brand tags');
+  assert.ok(!/^(لو بتحبي|إيه رأيك)/.test(p.split('\\n')[0]), 'no formulaic opener: ' + p.split('\\n')[0]);
+}
+const styleKeys = new Set(days.map(d => F.dailySteer(d).style.key));
+assert.ok(styleKeys.size >= 4, 'several distinct voices rotate, got ' + styleKeys.size);
+const steer = F.dailySteer('2026-12-17', [], [], posts);
+assert.strictEqual(steer.avoidOpeners.length, 7, 'seven recent openers ride along');
+assert.ok(steer.style && steer.style.rules && steer.style.rules.length > 20, 'the style rules ride along for the AI');
+// creative rotation: layout/theme never repeat on consecutive days
+const specs = days.map((d, i) => F.buildImageSpecForIdea({ day: d, topic: topics[i] }));
+for (let i = 1; i < specs.length; i++) {
+  assert.ok(!(specs[i - 1].layout === specs[i].layout && specs[i - 1].theme === specs[i].theme),
+    'consecutive creatives differ in composition');
+}
+for (let i = 0; i < specs.length; i++) {
+  assert.ok(specs[i].layout >= 0 && specs[i].layout < 4 && specs[i].theme >= 0 && specs[i].theme < 3, 'layout/theme in range');
+  assert.ok(specs[i].kicker && specs[i].footer, 'rotating kicker + footer');
+  const ad = F.buildLocalAd({ day: days[i], topic: topics[i], post_ar: posts[i] });
+  assert.notStrictEqual(specs[i].headline, ad.headline, 'image headline differs from ad headline on ' + days[i]);
+}
+// 3) KIT_REV: a stored idea from the OLD copy engine is regenerated on sight
+const db = require(${JSON.stringify(path.join(ROOT, 'src/db'))});
+const today = F.todayKey();
+const oldPost = '🌸 القديم القالب — جديد MAVI: نفس الصيغة كل يوم بدون أي تغيير يُذكر إطلاقًا';
+db.run(
+  "INSERT OR REPLACE INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, post_ar, ad_json, image_spec_json, kit_rev) VALUES(?,?,?,?,?,?,?,?,1,?,?,'{}','{}',0)",
+  'fahmy-' + today, today, 'arrivals', 'عنوان الفكرة', 'جسم الفكرة الكامل بما يكفي لخطة تنفيذ واضحة اليوم',
+  '[]', JSON.stringify(['خطوة أولى', 'خطوة تانية']), 'real-data', Date.now(), oldPost
+);
+(async () => {
+  const idea = await F.ensureTodayIdea({
+    transport: () => Promise.reject(new Error('no network in test')),
+    freeTransport: () => Promise.reject(new Error('no network in test')),
+  });
+  assert.ok(idea.post_ar && idea.post_ar !== oldPost, 'the old formulaic post was replaced by the new voice');
+  assert.ok(!/^(لو بتحبي|إيه رأيك)/m.test(idea.post_ar), 'the healed post opens fresh');
+  assert.ok(Number.isInteger(idea.image_spec.layout), 'the healed creative carries a layout');
+  const healed = db.get("SELECT kit_rev FROM fahmy_ideas WHERE day = ?", today);
+  assert.ok(Number(healed.kit_rev) >= 2, 'the heal records the new kit revision');
+  console.log('VOICE-UNIT-OK');
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+`;
+  const unit = spawnSync(process.execPath, ['-e', script], { cwd: ROOT, encoding: 'utf8', env: { ...process.env } });
+  assert.strictEqual(unit.status, 0, unit.stdout + unit.stderr);
+  assert.ok(unit.stdout.includes('VOICE-UNIT-OK'), unit.stdout);
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) { /* best-effort */ }
 });

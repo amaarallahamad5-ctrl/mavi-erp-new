@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS fahmy_ideas (
   post_ar TEXT NOT NULL DEFAULT '',
   ad_json TEXT NOT NULL DEFAULT '{}',
   image_spec_json TEXT NOT NULL DEFAULT '{}',
+  kit_rev INTEGER NOT NULL DEFAULT 0,
   exec_state TEXT NOT NULL DEFAULT '',
   exec_steps_json TEXT NOT NULL DEFAULT '[]',
   exec_started_at REAL,
@@ -69,6 +70,9 @@ function ensureFahmySchema() {
   }
   if (!cols.includes('image_spec_json')) {
     db.exec("ALTER TABLE fahmy_ideas ADD COLUMN image_spec_json TEXT NOT NULL DEFAULT '{}'");
+  }
+  if (!cols.includes('kit_rev')) {
+    db.exec("ALTER TABLE fahmy_ideas ADD COLUMN kit_rev INTEGER NOT NULL DEFAULT 0");
   }
   if (!cols.includes('exec_state')) {
     db.exec("ALTER TABLE fahmy_ideas ADD COLUMN exec_state TEXT NOT NULL DEFAULT ''");
@@ -492,7 +496,7 @@ const WEEK_PLAN = [
   { kind: 'loyalty', label_ar: 'يوم عناية وولاء العميلات',
     hint_ar: 'فكرة عناية أو ولاء: دليل العناية بالفساتين بعد الاستلام، لمسة متابعة بعد التسليم، أو سبب يجعل العميلة تعود وتطلب مرة أخرى.' },
 ];
-function dailySteer(day, recentTitles = [], recentTopics = []) {
+function dailySteer(day, recentTitles = [], recentTopics = [], recentPosts = []) {
   const dayNum = Math.floor(new Date(String(day) + 'T00:00:00Z').getTime() / 864e5);
   const slot = WEEK_PLAN[((dayNum % WEEK_PLAN.length) + WEEK_PLAN.length) % WEEK_PLAN.length];
   const avoid = (Array.isArray(recentTitles) ? recentTitles : [])
@@ -501,7 +505,14 @@ function dailySteer(day, recentTitles = [], recentTopics = []) {
   const topics = (Array.isArray(recentTopics) ? recentTopics : [])
     .filter(t => typeof t === 'string' && t.trim().length > 0)
     .slice(0, 7);
-  return { kind: slot.kind, label: slot.label_ar, hint: slot.hint_ar, avoid, topics };
+  /* the openers of the last 7 posts — the AI must never reuse them, so the
+     feed stops reading like one template (owner complaint 09.12) */
+  const avoidOpeners = (Array.isArray(recentPosts) ? recentPosts : [])
+    .filter(p => typeof p === 'string' && p.trim().length > 0)
+    .map(p => p.trim().split('\n')[0].slice(0, 70))
+    .filter((v, i, a) => a.indexOf(v) === i)
+    .slice(0, 7);
+  return { kind: slot.kind, label: slot.label_ar, hint: slot.hint_ar, avoid, topics, avoidOpeners, style: postStyleForDay(day) };
 }
 
 /* Anti-repetition (owner complaint 09.12: «بيلف ويدور في نفس الحاجة»):
@@ -540,6 +551,16 @@ function topicFamily(topic) {
   if (t === 'weekly_channel' || t === 'channel_gap') return 'channel';
   if (t === 'season_push') return 'season';
   return 'arrivals';
+}
+
+/* the family behind a stored row: real topic keys map directly; an AI idea
+   (topic 'ai_research') maps through the day's plan kind so its kit copy
+   still matches the angle فهمي chose that day */
+const PLAN_FAMILY = { ops: 'ops', loyalty: 'care', channel: 'channel', design: 'arrivals', content: 'arrivals', market: 'arrivals' };
+function familyFor(row) {
+  const t = row && row.topic;
+  if (t && t !== 'ai_research') return topicFamily(t);
+  return PLAN_FAMILY[(row && row.plan_kind) || ''] || 'arrivals';
 }
 
 /* public-safe headline variants per angle — picked by day number so two days
@@ -604,40 +625,142 @@ function photoUrlFor(styleId) {
   return r ? `/api/catalogue/images/${Number(r.id)}` : '/brand/og-cover.jpg';
 }
 
-/* the ready post — PUBLIC copy only (style names + brand promises), with the
+/* ---------- VOICE VARIETY (owner complaint 09.12 «باين إنه بيفكر بنفس
+   الطريقة»): every day rotates a different STYLE — its own openers, own
+   closers, own emoji discipline, plus two body variants per family and two
+   list variants. Eight styles with a stride of 3 never repeat on consecutive
+   days; the same style object rides in dailySteer → steer.style so the AI
+   writes in that voice too, and steer.avoidOpeners blocks reusing the openers
+   of the last 7 posts. ---------- */
+const POST_STYLES = [
+  { key: 'question', label_ar: 'سؤال مباشر وردّ سريع',
+    rules: 'افتتاحية سؤال قصير للعميلة يليه جواب مباشر في سطرين — بلا مقدمات وبلا فقرات، والإجابة نفسها هي القيمة. ممنوع سؤال ختامي تاني.',
+    emo: 'none',
+    openers: [
+      'إيه الفرق الحقيقي بين فستان جاهز وفستان على مقاسك بالسنتيمتر؟',
+      'لو قِستِ مرة واحدة صح، هتحبي كل حاجة تتفصّل كده — عارفة ليه؟',
+    ],
+    closers: [
+      'جربي التفصيل بنفسك: [رابط المتجر]',
+      'اختاري من التشكيلة: [رابط المتجر]',
+    ] },
+  { key: 'tip', label_ar: 'نصيحة من الورشة',
+    rules: 'ابدأ بنصيحة عملية حقيقية (مقاس، خامة، عناية، موعد) كأنك بتشاركي خبرة — بلا سؤال افتتاحي وبلا كلام مكرر.',
+    emo: 'opener',
+    openers: [
+      'نصيحة صغيرة بتفرّق كتير قبل موعد المناسبة:',
+      'قبل ما تختاري فستان المناسبة، خدي بالك من حاجة واحدة:',
+    ],
+    closers: [
+      'كل تفاصيل التشكيلة هنا: [رابط المتجر]',
+      'التوصيلة دايماً معاكِ: [رابط المتجر]',
+    ] },
+  { key: 'list', label_ar: 'تلات نقط سريعة',
+    rules: 'قائمة من تلات نقط قصيرة، كل نقطة سطر واحد بس، بلا فقرات وبلا سؤال ختامي وبلا مقدمات.',
+    emo: 'closer',
+    openers: ['تلات حاجات بتفصّل فرق الفستان:', 'ملخّص سريع قبل ما تقرري:'],
+    closers: ['شوفي التفاصيل: [رابط المتجر]', 'التشكيلة كاملة هنا: [رابط المتجر]'] },
+  { key: 'behind', label_ar: 'من داخل الورشة',
+    rules: 'مشهد قصير من شغل الورشة (قص، تجربة، تسليم) بلغة بسيطة وواقع مش مخترع — ممنوع أسماء عميلات أو قصص مختلقة.',
+    emo: 'both',
+    openers: ['من ورشتنا النهاردة:', 'شغل الورشة النهاردة بدأ بكام قطعة:'],
+    closers: ['اللي بينزل من الورشة كل يوم هنا: [رابط المتجر]', 'شوفي آخر الشغل: [رابط المتجر]'] },
+  { key: 'honest', label_ar: 'كلام صريح عن المواعيد',
+    rules: 'جملة افتتاحية قوية صريحة عن وعد المواعيد والتفصيل بلا زخرفة، وإغلاق هادئ بلا ضغط.',
+    emo: 'none',
+    openers: ['موعد التسليم عندنا مكتوب مش تقديري.', 'كل قطعة ليها ميعاد — والميعاد ده متفق عليه قبل ما نقص أول قطعة.'],
+    closers: ['تفاصيل الطلب والمواعيد: [رابط المتجر]', 'اعرفي خطواتنا كاملة: [رابط المتجر]'] },
+  { key: 'invite', label_ar: 'دعوة هادية للتجربة',
+    rules: 'دعوة بسيطة لتجربة التفصيل بنبرة ودية بلا ضغط — سؤال ختامي واحد بس لو احتجت.',
+    emo: 'closer',
+    openers: ['لو عندك تصميم في دماغك، ابعتيلنا صورته.', 'فكرة بسيطة: جيبي أي صورة عجبتك، وإحنا نحولها لفستان على مقاسك.'],
+    closers: ['ابعتيلنا تصميمك وابدي: [رابط المتجر]', 'ابدئي من هنا: [رابط المتجر]'] },
+  { key: 'truth', label_ar: 'حقيقة عن المقاس',
+    rules: 'حقيقة واحدة عن الفرق بين المقاس الجاهز والمقاس بالسنتيمتر بأسلوب كلام مباشر — بلا عروض وبلا أسعار.',
+    emo: 'none',
+    openers: ['المقاس اللي في الجدول مش زي المقاس اللي على جسمك.', 'كل ست بتشتري فستان بالمقاس بتفهم الفرق بعد أول تجربة.'],
+    closers: ['سجّلي مقاسك مرة واحدة ويفضل معاكِ: [رابط المتجر]', 'دورة المقاسات هنا: [رابط المتجر]'] },
+  { key: 'care', label_ar: 'عناية بعد الاستلام',
+    rules: 'نصيحة عناية بالفستان بعد الاستلام مع لمسة اهتمام إنسانية — بلا عروض وبلا أسعار وبلا أسئلة كتير.',
+    emo: 'opener',
+    openers: ['بعد الاستلام، الفستان محتاج عناية بسيطة عشان يفضل زي ما هو.', 'أول حاجة بعد التسليم: اعلقي الفستان على شماعة واسعة.'],
+    closers: ['كل اللي يخص فستانك هنا: [رابط المتجر]', 'وإذا حبيتي تشاركي تجربتك: [رابط المتجر]'] },
+];
+function postStyleForDay(day) {
+  const dayNum = Math.floor(new Date(String(day) + 'T00:00:00Z').getTime() / 864e5);
+  return POST_STYLES[(((dayNum * 3) % POST_STYLES.length) + POST_STYLES.length) % POST_STYLES.length];
+}
+const EMO_POOL = ['✨', '🧵', '🌿', '📌'];
+const EMO_END = ['🤍', '💐', '🌿', '✨'];
+
+/* the ready post — composed fresh each day: STYLE voice + family body + day
+   variant. PUBLIC copy only (style names + brand promises), with the
    [رابط المتجر] placeholder officeCopyFahmyPost turns into the live link */
+const LOCAL_BODY = {
+  ops: [
+    () => 'بنبدأ القص بعد المقاسات والعربون، وبنسلّمك في الميعاد اللي اتفقنا عليه — ولو ظرف غيّر الموعد بنكلّمك أول بأول وبنوصّل في أقرب وقت.',
+    () => 'كل طلب عندنا ليها خطوات مكتوبة: مقاسات، تجربة، تنفيذ، تسليم — وبتوصلك تحديثات في كل خطوة لحد ما الفستان يوصلك.',
+  ],
+  care: [
+    () => 'لو استلمتِ طلبك: صوّريه وابعتيلنا الصورة — أحلى صور العميلات بتتعرض باسمك على صفحة الموديل.',
+    () => 'رأيك بعد الاستلام بيساعد عميلة تانية تختار بثقة — لو حبيتي تقيّمي التجربة، صفحتنا مستنياكِ.',
+  ],
+  delivery: [
+    (d) => `قطع MAVI الجاهزة بتوصلك بأسرع وقت — اختاري فستانك وثبّتي مقاسك والباقي علينا.\n${d.L.slice(0, 2).join(' · ')} دلوقتي في المتجر.`,
+    (d) => `فيه قطع جاهزة مستنية صاحبتها: ${d.L.slice(0, 2).join(' · ')} — تجربة سريعة وتوصيل لكل مصر.`,
+  ],
+  custom: [
+    () => 'ابعتيلنا الصورة أو الرسمة — بنحوّله لفستان على مقاسك بالسنتيمتر، بالتفاصيل اللي اتفقنا عليها خطوة بخطوة.',
+    () => 'من الفكرة للتنفيذ: بنتناقش معاكِ في كل تفصيلة — القصة، الخامة، الطول — قبل ما نقصّ أول قطعة.',
+  ],
+  channel: [
+    (d) => `الأكثر طلبًا دلوقتي من MAVI: ${(d.sold.length ? d.sold : d.L).join(' و')}\nمتوفر للتفصيل على مقاسك من كتالوجنا.`,
+    (d) => `القطع اللي بتتخطى أكتر: ${(d.sold.length ? d.sold : d.L).join(' و')} — كلها تتفصّل على مقاسك بالسنتيمتر وتوصيل لكل مصر.`,
+  ],
+  season: [
+    (d) => `${d.season} — الموسم اللي بيبدأ فيه اختيار فستان المناسبة.\nجديد MAVI: ${d.L.join(' · ')}.`,
+    (d) => `مع ${d.season}: تشكيلة فساتين المناسبات على المقاس — ${d.L.join(' · ')}.`,
+  ],
+  arrivals: [
+    (d) => `جديد MAVI: ${d.L.join(' · ')}\nكل قطعة بتتفصّل على مقاسك بالسنتيمتر — من صورة تصميمك أو كتالوجنا — وتوصيل لكل مصر.`,
+    (d) => `وصل حديثًا للمتجر: ${d.L.join(' · ')}\nتفاصيل كل موديل وخامته ومقاساته على صفحته.`,
+  ],
+};
+const LIST_BODY = {
+  ops: () => ['مقاسات مكتوبة قبل ما نقص', 'موعد تسليم متفق عليه مش تقديري', 'تحديثات في كل خطوة لحد التسليم'],
+  care: () => ['صوّري طلبك وابعتيلينا الصورة', 'صورتك بتتعرض باسمك على صفحة الموديل', 'رأيك بيساعد عميلة تانية تختار'],
+  delivery: (d) => [`${d.L.slice(0, 2).join(' و')} جاهزة دلوقتي`, 'تجربة سريعة وتوصيل لكل مصر', 'ثبّتي مقاسك والباقي علينا'],
+  custom: () => ['ابعتيلنا الصورة أو الرسمة', 'نحوّلها لفستان على مقاسك خطوة بخطوة', 'تفصيل بعد المقاس والتجربة'],
+  channel: (d) => [`الأكثر طلبًا: ${(d.sold.length ? d.sold : d.L).join(' و')}`, 'متوفر للتفصيل من كتالوجنا', 'توصيل لكل مصر'],
+  season: (d) => [`${d.season} — موسم المناسبات بدأ`, `جديد MAVI: ${d.L.join(' · ')}`, 'فصّلي على مقاسك بالسنتيمتر'],
+  arrivals: (d) => [`وصل حديثًا: ${d.L.join(' · ')}`, 'كل موديل بتفاصيله وخامته على صفحته', 'تفصيل على مقاسك بالسنتيمتر'],
+};
 function buildLocalPost(row) {
-  const fam = topicFamily(row && row.topic);
+  const day = (row && row.day) || todayKey();
+  const dayNum = Math.floor(new Date(day + 'T00:00:00Z').getTime() / 864e5);
+  const fam = familyFor(row);
+  const style = postStyleForDay(day);
   const names = kitStyleNames(3);
   const sold = kitTopSoldNames(2);
   const season = seasonArFor(cairoDate(new Date().toISOString()));
-  const L = names.length ? names : ['موديلات MAVI'];
-  if (fam === 'ops') {
-    return `🌸 في MAVI كل قطعة ليها موعد واضح — بنبدأ القص بعد المقاسات والعربون، وبنسلّمك في الميعاد اللي اتفقنا عليه.\nوإذا ظرف غيّر الموعد، بنكلّمك أول بأول وبنوصّل في أقرب وقت 🤍\nفصّلي فستانك على مقاسك بالسنتيمتر من صورة تصميمك أو كتالوجنا — توصيل لكل مصر 🇪🇬\n\nتشكيلة دلوقتي: ${L.slice(0, 2).join(' · ')} — [رابط المتجر]\n\n${KIT_TAGS}`;
-  }
-  if (fam === 'care') {
-    return `🌷 لو استلمتِ طلبك من MAVI: صوّريه وابعتيلنا الصورة — أحلى صور العميلات بتتعرض باسمك على صفحة الموديل، وبنشكرك بلفتة حلوة على طلبك الجاي 🤍\nوإذا حبيتي تقيّمي التجربة، رأيك على الصفحة بيساعد عميلة تانية تختار بثقة.\nالطلب والصور: [رابط المتجر]\n\n${KIT_TAGS}`;
-  }
-  if (fam === 'delivery') {
-    return `✨ قطع MAVI الجاهزة بتوصلك بأسرع وقت — اختاري فستانك، وثبّتي مقاسك، والباقي علينا.\n${L.slice(0, 2).join(' · ')} دلوقتي في المتجر وتوصيل لكل مصر 🇪🇬\nتسوّقي الآن: [رابط المتجر]\n\n${KIT_TAGS}`;
-  }
-  if (fam === 'custom') {
-    return `🌸 عندك تصميم في دماغك؟ ابعتيلنا الصورة أو الرسمة — بنحوّله لفستان على مقاسك بالسنتيمتر، بالتفاصيل اللي اتفقنا عليها خطوة بخطوة.\nمن الفكرة للتنفيذ: [رابط المتجر]\n\n${KIT_TAGS}`;
-  }
-  if (fam === 'channel') {
-    return `⭐ الأكثر طلبًا دلوقتي من MAVI: ${(sold.length ? sold : L).join(' و')}\nتفصيل على مقاسك من صورة تصميمك أو كتالوجنا — تنفيذ سريع وتوصيل لكل مصر 🇪🇬\nاطلبي دلوقتي: [رابط المتجر]\n\n${KIT_TAGS}`;
-  }
-  if (fam === 'season') {
-    return `🌷 ${season} — الموسم اللي بيبدأ فيه اختيار فستان المناسبة.\nجديد MAVI: ${L.join(' · ')}\nفصّلي على مقاسك بالسنتيمتر وتوصيل لكل مصر 🇪🇬\nشوفي التشكيلة: [رابط المتجر]\n\n${KIT_TAGS}`;
-  }
-  return `🌸 جديد MAVI: ${L.join(' · ')}\nكل قطعة بتتفصّل على مقاسك بالسنتيمتر — من صورة تصميمك أو كتالوجنا — وتوصيل لكل مصر 🇪🇬\nشوفيهم هنا: [رابط المتجر]\n\n${KIT_TAGS}`;
+  const d = { L: names.length ? names : ['موديلات MAVI'], sold, season };
+  const body = style.key === 'list'
+    ? (LIST_BODY[fam] || LIST_BODY.arrivals)(d).map(t => '• ' + t).join('\n')
+    : (LOCAL_BODY[fam] || LOCAL_BODY.arrivals)[dayNum % 2](d);
+  const opener = style.openers[dayNum % style.openers.length];
+  const closer = style.closers[dayNum % style.closers.length];
+  let head = opener;
+  let tail = closer;
+  if (style.emo === 'opener' || style.emo === 'both') head = EMO_POOL[dayNum % EMO_POOL.length] + ' ' + opener;
+  if (style.emo === 'closer' || style.emo === 'both') tail = closer + ' ' + EMO_END[dayNum % EMO_END.length];
+  return `${head}\n${body}\n${tail}\n\n${KIT_TAGS}`;
 }
 
 /* the ready AD — full details for direct use: headline, primary text,
    audience, placement, objective, CTA, budget & duration (a RECOMMENDATION
    she approves — nothing is ever spent or published automatically) */
 function buildLocalAd(row) {
-  const fam = topicFamily(row && row.topic);
+  const fam = familyFor(row);
   const post = String((row && row.post_ar) || '');
   const text = post.replace(/\n*#MAVI[\s\S]*$/, '').trim();
   if (!text) return null;
@@ -694,31 +817,61 @@ function normalizeImageSpec(raw) {
   const s = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : '');
   const headline = s(raw.headline, 90);
   if (headline.length < 6) return null;
+  const dayStr = s(raw.day, 10);
+  const dayNum = /^\d{4}-\d{2}-\d{2}$/.test(dayStr)
+    ? Math.floor(new Date(dayStr + 'T00:00:00Z').getTime() / 864e5) : 0;
+  const ni = (v, n, dflt) => { const x = Number(v); return Number.isInteger(x) && x >= 0 && x < n ? x : dflt; };
   return {
     headline,
     subline: s(raw.subline, 120) || 'تفصيل على مقاسك — توصيل لكل مصر',
     product_name: s(raw.product_name, 60),
     image_url: s(raw.image_url, 300) || '/brand/og-cover.jpg',
     link_url: s(raw.link_url, 300) || '/store/',
-    day: s(raw.day, 10),
+    day: dayStr,
+    /* variety at CREATIVE level (owner complaint «الصورة نفسها كل يوم»):
+       four layouts + three on-brand themes, both rotated by day so no two
+       consecutive days share a composition; old stored specs get rebuilt */
+    layout: ni(raw.layout, 4, ((dayNum * 3) % 4 + 4) % 4),
+    theme: ni(raw.theme, 3, (((dayNum * 2 + 1) % 3) + 3) % 3),
+    kicker: s(raw.kicker, 60) || IMAGE_KICKERS[((dayNum % IMAGE_KICKERS.length) + IMAGE_KICKERS.length) % IMAGE_KICKERS.length],
+    footer: s(raw.footer, 100) || IMAGE_FOOTERS[((dayNum % IMAGE_FOOTERS.length) + IMAGE_FOOTERS.length) % IMAGE_FOOTERS.length],
   };
 }
+
+/* creative copy pools — deliberately DIFFERENT from AD_HEADLINES so the image
+   never repeats the ad's headline word for word (they sit side by side) */
+const IMAGE_HEADLINES = {
+  ops: ['القص بيبدأ بعد المقاسات والموعد', 'خيط بخيط لحد ما يوصلك الفستان'],
+  care: ['صورتك تبقى جزء من صفحة الموديل', 'جربي وارجعي بصوتك على صفحتنا'],
+  delivery: ['جاهزة ومستنية صاحبتها دلوقتي', 'باقي التفاصيل علينا'],
+  custom: ['من رسمة لفستان على مقاسك', 'ابعتي التصميم ونبدأ بالقص'],
+  channel: ['الأكثر طلبًا هذا الأسبوع', 'القطع اللي بتجي أكتر'],
+  season: ['موسم المناسبات بدأ', 'فصّلي فستان المناسبة'],
+  arrivals: ['جديد MAVI على المقاس', 'وصل حديثًا للمتجر'],
+};
+const IMAGE_KICKERS = ['MAVI · تفصيل على المقاس', 'من ورشة MAVI', 'MAVI ATELIER', 'فصّلي مع MAVI'];
+const IMAGE_FOOTERS = [
+  'تفصيل على المقاس · توصيل لكل مصر 🇪🇬',
+  'كل قطعة بتتخيّط على مقاسك · توصيل لكل مصر',
+  'مقاسك بالسنتيمتر · موعدك مكتوب · توصيل لكل مصر',
+];
 
 /* the image spec the browser draws on canvas (no image-gen keys in the repo —
    the creative is assembled from the REAL catalogue photo + brand palette) */
 function buildImageSpecForIdea(row) {
-  const fam = topicFamily(row && row.topic);
+  const fam = familyFor(row);
   const style = topStyleForCreative();
-  const dayNum = Math.floor(new Date(String((row && row.day) || todayKey()) + 'T00:00:00Z').getTime() / 864e5);
-  const variants = AD_HEADLINES[fam] || AD_HEADLINES.arrivals;
-  const headline = variants[((dayNum % variants.length) + variants.length) % variants.length];
+  const day = String((row && row.day) || todayKey());
+  const dayNum = Math.floor(new Date(day + 'T00:00:00Z').getTime() / 864e5);
+  const variants = IMAGE_HEADLINES[fam] || IMAGE_HEADLINES.arrivals;
+  const headline = variants[((dayNum * 3) % variants.length + variants.length) % variants.length];
   return normalizeImageSpec({
     headline,
     subline: style ? `${style.name} — تفصيل على مقاسك وتوصيل لكل مصر` : 'تفصيل على مقاسك — توصيل لكل مصر',
     product_name: style ? style.name : '',
     image_url: photoUrlFor(style && style.id),
     link_url: style ? `/store/product/${encodeURIComponent(style.id)}` : '/store/',
-    day: (row && row.day) || '',
+    day,
   });
 }
 
@@ -734,7 +887,12 @@ function rowToIdea(row) {
   try { ad = normalizeAd(JSON.parse(row.ad_json || '{}')); } catch (_) { ad = null; }
   if (!ad) ad = buildLocalAd(row);
   let image_spec = null;
-  try { image_spec = normalizeImageSpec(JSON.parse(row.image_spec_json || '{}')); } catch (_) { image_spec = null; }
+  try {
+    const rawSpec = JSON.parse(row.image_spec_json || '{}');
+    // a spec saved before the layout/theme era is rebuilt, so the owner's
+    // creative gets the new compositions the same day the code ships
+    if (rawSpec && typeof rawSpec === 'object' && Number.isInteger(rawSpec.layout)) image_spec = normalizeImageSpec(rawSpec);
+  } catch (_) { image_spec = null; }
   if (!image_spec) image_spec = buildImageSpecForIdea(row);
   return {
     id: row.id,
@@ -779,6 +937,10 @@ const UPGRADE_THROTTLE_MS = 10 * 60 * 1000;
    return it truncated) — we refuse such a reply and let the chain continue
    honestly instead of storing a plan she cannot run. */
 const MIN_IDEA_STEPS = 2;
+/* Kit revision: bumping it regenerates the post/ad/image of ANY stored idea
+   (including today's) with the current copy engine — the owner sees the new
+   voice the same day the code ships, without touching the idea itself. */
+const KIT_REV = 2;
 let FAHMY_AI_LAST_FAIL = 0;
 let fahmyAiInflight = null;
 let LAST_AI_ERROR = '';
@@ -954,19 +1116,19 @@ async function tryAiIdea(brief, options = {}) {
 function localIdeaForDay(day) {
   const brief = collectBrief();
   // anti-repetition: skip every topic already used in the last 7 days
-  const recentTopics = all('SELECT topic FROM fahmy_ideas WHERE day < ? ORDER BY day DESC LIMIT 7', day)
-    .map(r => r.topic);
+  const recentRows = all('SELECT topic, post_ar FROM fahmy_ideas WHERE day < ? ORDER BY day DESC LIMIT 7', day);
+  const recentTopics = recentRows.map(r => r.topic);
   const pick = buildIdeaForDay(day, recentTopics, brief);
-  const steer = dailySteer(day, [], recentTopics);
+  const steer = dailySteer(day, [], recentTopics, recentRows.map(r => r.post_ar));
   const post = buildLocalPost(pick);
   const ad = buildLocalAd({ ...pick, day, post_ar: post });
   const img = buildImageSpecForIdea({ ...pick, day });
   run(
-    `INSERT OR IGNORE INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, plan_kind, post_ar, ad_json, image_spec_json)
-     VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?)`,
+    `INSERT OR IGNORE INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, plan_kind, post_ar, ad_json, image_spec_json, kit_rev)
+     VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)`,
     `fahmy-${day}`, day, pick.topic, pick.title, pick.body,
     JSON.stringify(pick.facts || []), JSON.stringify(pick.steps || []), 'real-data', Date.now(), steer.kind || '',
-    post, JSON.stringify(ad || {}), JSON.stringify(img || {})
+    post, JSON.stringify(ad || {}), JSON.stringify(img || {}), KIT_REV
   );
   return get('SELECT * FROM fahmy_ideas WHERE day = ?', day);
 }
@@ -993,24 +1155,38 @@ async function ensureTodayIdea(options = {}) {
   // HEAL THE KIT (09.12): an idea stored before the kit columns existed ships
   // without post/ad/image — fill them locally once (public-safe copy), so the
   // owner ALWAYS gets the full «للاستخدام المباشر» bundle for today.
+  // A KIT_REV bump (voice/composition upgrades) regenerates the WHOLE kit —
+  // post, ad and image — so today's card reads in the new style immediately.
   if (existing) {
     try {
+      const rev = Number(existing.kit_rev || 0);
       let post = existing.post_ar || '';
-      if (!post) {
+      if (rev < KIT_REV) {
         post = buildLocalPost(existing);
-        if (post) run("UPDATE fahmy_ideas SET post_ar = ? WHERE day = ? AND post_ar = ''", post, day);
-      }
-      let adOk = false;
-      try { adOk = !!normalizeAd(JSON.parse(existing.ad_json || '{}')); } catch (_) { adOk = false; }
-      if (!adOk) {
-        const ad = buildLocalAd({ ...existing, post_ar: post || existing.post_ar });
-        if (ad) run("UPDATE fahmy_ideas SET ad_json = ? WHERE day = ? AND (ad_json = '' OR ad_json = '{}')", JSON.stringify(ad), day);
-      }
-      let imgOk = false;
-      try { imgOk = !!normalizeImageSpec(JSON.parse(existing.image_spec_json || '{}')); } catch (_) { imgOk = false; }
-      if (!imgOk) {
+        const ad = buildLocalAd({ ...existing, post_ar: post });
         const img = buildImageSpecForIdea(existing);
-        if (img) run("UPDATE fahmy_ideas SET image_spec_json = ? WHERE day = ? AND (image_spec_json = '' OR image_spec_json = '{}')", JSON.stringify(img), day);
+        run('UPDATE fahmy_ideas SET post_ar = ?, ad_json = ?, image_spec_json = ?, kit_rev = ? WHERE day = ?',
+          post, JSON.stringify(ad || {}), JSON.stringify(img || {}), KIT_REV, day);
+      } else {
+        if (!post) {
+          post = buildLocalPost(existing);
+          if (post) run("UPDATE fahmy_ideas SET post_ar = ? WHERE day = ? AND post_ar = ''", post, day);
+        }
+        let adOk = false;
+        try { adOk = !!normalizeAd(JSON.parse(existing.ad_json || '{}')); } catch (_) { adOk = false; }
+        if (!adOk) {
+          const ad = buildLocalAd({ ...existing, post_ar: post || existing.post_ar });
+          if (ad) run("UPDATE fahmy_ideas SET ad_json = ? WHERE day = ? AND (ad_json = '' OR ad_json = '{}')", JSON.stringify(ad), day);
+        }
+        let imgOk = false;
+        try {
+          const raw = JSON.parse(existing.image_spec_json || '{}');
+          imgOk = !!(raw && Number.isInteger(raw.layout) && normalizeImageSpec(raw));
+        } catch (_) { imgOk = false; }
+        if (!imgOk) {
+          const img = buildImageSpecForIdea(existing);
+          if (img) run("UPDATE fahmy_ideas SET image_spec_json = ? WHERE day = ? AND (image_spec_json = '' OR image_spec_json = '{}')", JSON.stringify(img), day);
+        }
       }
       existing = get('SELECT * FROM fahmy_ideas WHERE day = ?', day) || existing;
     } catch (_) { /* best-effort: the kit builders never break the idea */ }
@@ -1024,12 +1200,13 @@ async function ensureTodayIdea(options = {}) {
           const recentRows = listRecent(8).filter(i => i.day !== day);
           const recentTitles = recentRows.map(i => i.title_ar);
           const recentTopics = recentRows.map(i => i.topic);
-          const steer = dailySteer(day, recentTitles, recentTopics);
+          const recentPosts = recentRows.map(i => i.post_ar);
+          const steer = dailySteer(day, recentTitles, recentTopics, recentPosts);
           const ai = await tryAiIdea(brief, { ...options, steer });
           if (ai) {
             run(
-              `INSERT INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, ai_model, plan_kind, analysis_ar, measure_ar, post_ar, ad_json)
-               VALUES(?,?,?,?,?,?,?,'ai',1,?,?,?,?,?,?,?)
+              `INSERT INTO fahmy_ideas(id, day, topic, title_ar, body_ar, facts_json, steps_json, source, is_new, created_at, ai_model, plan_kind, analysis_ar, measure_ar, post_ar, ad_json, kit_rev)
+               VALUES(?,?,?,?,?,?,?,'ai',1,?,?,?,?,?,?,?,?)
                ON CONFLICT(day) DO UPDATE SET
                  topic = excluded.topic,
                  title_ar = excluded.title_ar,
@@ -1043,11 +1220,12 @@ async function ensureTodayIdea(options = {}) {
                  measure_ar = excluded.measure_ar,
                  post_ar = excluded.post_ar,
                  ad_json = excluded.ad_json,
+                 kit_rev = excluded.kit_rev,
                  is_new = 1`,
               `fahmy-${day}`, day, ai.topic, ai.title, ai.body,
               JSON.stringify(ai.facts || []), JSON.stringify(ai.steps || []),
               Date.now(), ai.model || '', steer.kind || '', ai.analysis_ar || '', ai.measure_ar || '', ai.post_ar || '',
-              JSON.stringify(ai.ad || {})
+              JSON.stringify(ai.ad || {}), KIT_REV
             );
             // the AI may omit the post — complete the kit locally, never empty
             const stored = get('SELECT * FROM fahmy_ideas WHERE day = ?', day);
@@ -1589,7 +1767,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, topicsFromBrief, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting, geoWatchStatus, runGeoWatchOnce, markGeoWatchSeen, startGeoWatcher, readyPosts, outreachDrafts,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, topicsFromBrief, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, buildLocalPost, buildLocalAd, buildImageSpecForIdea, normalizeImageSpec, postStyleForDay, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting, geoWatchStatus, runGeoWatchOnce, markGeoWatchSeen, startGeoWatcher, readyPosts, outreachDrafts,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },

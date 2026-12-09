@@ -3517,6 +3517,28 @@
     }
     return lines;
   }
+  /* four compositions × three on-brand themes — the server rotates them by
+     day (spec.layout / spec.theme) so no two consecutive days share a look */
+  const OF_PALETTES = [
+    { // 0 — navy & gold (the classic)
+      bg: ['#1d3560', '#14264a', '#0c1c3a'], ink: '#ffffff', sub: '#ece5d6', accent: '#b08d57',
+      kicker: '#d8c39a', chipBg: 'rgba(176,141,87,0.22)', chipInk: '#e6d3b0',
+      foot: '#d8c39a', tags: 'rgba(236,229,214,0.75)', frame: '#b08d57', photoFallback: '#243a66',
+      overlay: ['rgba(12,28,58,0)', 'rgba(12,28,58,0.93)'], pillBg: 'rgba(12,28,58,0.62)', pillInk: '#e6d3b0',
+    },
+    { // 1 — cream & navy (light, calm)
+      bg: ['#faf7f0', '#f4eee2', '#ece3d2'], ink: '#14264a', sub: '#33507a', accent: '#b08d57',
+      kicker: '#8a6d3f', chipBg: 'rgba(29,53,96,0.10)', chipInk: '#1d3560',
+      foot: '#8a6d3f', tags: 'rgba(51,80,122,0.8)', frame: 'rgba(29,53,96,0.55)', photoFallback: '#e6ddcd',
+      overlay: ['rgba(250,247,240,0)', 'rgba(250,247,240,0.96)'], pillBg: 'rgba(255,255,255,0.85)', pillInk: '#1d3560',
+    },
+    { // 2 — gold & navy (bold)
+      bg: ['#c9a468', '#b08d57', '#96713f'], ink: '#14264a', sub: '#1d3560', accent: '#14264a',
+      kicker: '#1d3560', chipBg: 'rgba(20,38,74,0.14)', chipInk: '#14264a',
+      foot: '#1d3560', tags: 'rgba(20,38,74,0.78)', frame: 'rgba(20,38,74,0.6)', photoFallback: '#8a6d3f',
+      overlay: ['rgba(150,113,63,0)', 'rgba(150,113,63,0.95)'], pillBg: 'rgba(255,255,255,0.75)', pillInk: '#14264a',
+    },
+  ];
   window.officeRenderFahmyImage = async function (spec) {
     const imgEl = document.getElementById('of-fahmy-img');
     if (!imgEl || !spec) return;
@@ -3528,20 +3550,23 @@
       const ctx = cv.getContext && cv.getContext('2d');
       if (!ctx) return;
       const KUFI = '"Noto Kufi Arabic", "Segoe UI", sans-serif';
+      const layout = Number.isInteger(spec.layout) && spec.layout >= 0 && spec.layout < 4 ? spec.layout : 0;
+      const theme = Number.isInteger(spec.theme) && spec.theme >= 0 && spec.theme < 3 ? spec.theme : 0;
+      const P = OF_PALETTES[theme];
+      const kicker = String(spec.kicker || 'MAVI · تفصيل على المقاس');
+      const footer = String(spec.footer || 'تفصيل على المقاس · توصيل لكل مصر 🇪🇬');
+      const TAGS = '#MAVI  #تفصيل_على_المقاس  #فساتين_مصر';
+      const headline = String(spec.headline || '');
+      const subline = String(spec.subline || '');
 
-      // brand background (navy → deep navy) + thin gold frame
       const g = ctx.createLinearGradient(0, 0, W, H);
-      g.addColorStop(0, '#1d3560');
-      g.addColorStop(0.55, '#14264a');
-      g.addColorStop(1, '#0c1c3a');
+      g.addColorStop(0, P.bg[0]);
+      g.addColorStop(0.55, P.bg[1]);
+      g.addColorStop(1, P.bg[2]);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = '#b08d57';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(30, 30, W - 60, H - 60);
+      ctx.direction = 'rtl';
 
-      // real catalogue photo panel (left side of the RTL layout)
-      const px = 66, py = 214, pw = 420, ph = 636;
       let photo = null;
       try {
         photo = await new Promise((resolve) => {
@@ -3552,66 +3577,140 @@
           im.src = String(spec.image_url || '/brand/og-cover.jpg');
         });
       } catch (_) { photo = null; }
-      if (photo && photo.width) {
+
+      const drawCover = (x, y, w, h, r) => {
         ctx.save();
-        ofRoundRect(ctx, px, py, pw, ph, 26);
-        ctx.clip();
-        const scale = Math.max(pw / photo.width, ph / photo.height);
-        const dw = photo.width * scale, dh = photo.height * scale;
-        try { ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh); } catch (_) { /* draw is best-effort */ }
+        if (r > 0) { ofRoundRect(ctx, x, y, w, h, r); ctx.clip(); } else { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); }
+        if (photo && photo.width) {
+          const scale = Math.max(w / photo.width, h / photo.height);
+          const dw = photo.width * scale, dh = photo.height * scale;
+          try { ctx.drawImage(photo, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); } catch (_) { /* draw is best-effort */ }
+        } else {
+          ctx.fillStyle = P.photoFallback; ctx.fillRect(x, y, w, h);
+        }
         ctx.restore();
-      } else {
-        ctx.fillStyle = '#243a66';
-        ofRoundRect(ctx, px, py, pw, ph, 26);
+        if (r > 0) { ctx.strokeStyle = P.frame; ctx.lineWidth = 3; ofRoundRect(ctx, x, y, w, h, r); ctx.stroke(); }
+      };
+      const pill = (text, x, y, align) => {
+        ctx.font = '700 26px ' + KUFI;
+        const w = Math.min(ctx.measureText(text).width + 44, W - 80);
+        const px = align === 'center' ? x - w / 2 : x - w;
+        ctx.fillStyle = P.pillBg;
+        ofRoundRect(ctx, px, y - 34, w, 52, 26);
         ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(176,141,87,0.7)';
-      ctx.lineWidth = 3;
-      ofRoundRect(ctx, px, py, pw, ph, 26);
-      ctx.stroke();
-
-      // text column (right edge — RTL)
-      const tx = W - 72;
-      const textW = W - px - pw - 72 - 72;
-      ctx.direction = 'rtl';
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#d8c39a';
-      ctx.font = '800 46px ' + KUFI;
-      ctx.fillText('MAVI', tx, 138);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 50px ' + KUFI;
-      const headLines = ofWrapText(ctx, String(spec.headline || ''), textW, 5);
-      let y = 300;
-      headLines.forEach((ln) => { ctx.fillText(ln, tx, y); y += 72; });
-
-      y += 6;
-      ctx.fillStyle = '#b08d57';
-      ctx.fillRect(tx - 300, y, 300, 4);
-      y += 64;
-
-      ctx.fillStyle = '#ece5d6';
-      ctx.font = '600 33px ' + KUFI;
-      const subLines = ofWrapText(ctx, String(spec.subline || ''), textW, 4);
-      subLines.forEach((ln) => { ctx.fillText(ln, tx, y); y += 52; });
-
-      if (spec.product_name) {
-        y += 18;
-        ctx.fillStyle = 'rgba(176,141,87,0.22)';
-        ofRoundRect(ctx, tx - 360, y - 34, 360, 62, 31);
+        ctx.fillStyle = P.pillInk;
+        ctx.textAlign = align;
+        ctx.fillText(text, align === 'center' ? x : x - 22, y + 2);
+      };
+      const drawChip = (tx, cy) => {
+        if (!spec.product_name) return;
+        ctx.fillStyle = P.chipBg;
+        ofRoundRect(ctx, tx - 360, cy - 34, 360, 62, 31);
         ctx.fill();
-        ctx.fillStyle = '#e6d3b0';
+        ctx.fillStyle = P.chipInk;
         ctx.font = '700 30px ' + KUFI;
+        ctx.textAlign = 'right';
         const chip = ofWrapText(ctx, '⭐ ' + String(spec.product_name), 330, 1)[0] || '';
-        ctx.fillText(chip, tx - 24, y + 4);
-      }
+        ctx.fillText(chip, tx - 24, cy + 4);
+      };
+      const drawBottom = (x, align) => {
+        ctx.textAlign = align;
+        ctx.fillStyle = P.foot;
+        ctx.font = '700 28px ' + KUFI;
+        ctx.fillText(footer, x, H - 132);
+        ctx.fillStyle = P.tags;
+        ctx.font = '600 24px ' + KUFI;
+        ctx.fillText(TAGS, x, H - 84);
+      };
 
-      ctx.fillStyle = '#d8c39a';
-      ctx.font = '700 30px ' + KUFI;
-      ctx.fillText('تفصيل على المقاس · توصيل لكل مصر 🇪🇬', tx, H - 132);
-      ctx.fillStyle = 'rgba(236,229,214,0.75)';
-      ctx.font = '600 26px ' + KUFI;
-      ctx.fillText('#MAVI  #تفصيل_على_المقاس  #فساتين_مصر', tx, H - 84);
+      if (layout === 1) {
+        // editorial full-bleed: photo edge-to-edge + bottom scrim + big type
+        drawCover(0, 0, W, H, 0);
+        const scrim = ctx.createLinearGradient(0, H * 0.32, 0, H);
+        scrim.addColorStop(0, P.overlay[0]);
+        scrim.addColorStop(1, P.overlay[1]);
+        ctx.fillStyle = scrim;
+        ctx.fillRect(0, H * 0.32, W, H * 0.68);
+        pill(kicker, W - 56, 96, 'right');
+        const tx = W - 72;
+        ctx.textAlign = 'right';
+        ctx.fillStyle = P.ink;
+        ctx.font = '800 56px ' + KUFI;
+        let y = 640;
+        ofWrapText(ctx, headline, W - 144, 3).forEach((ln) => { ctx.fillText(ln, tx, y); y += 74; });
+        y += 8;
+        ctx.fillStyle = P.accent;
+        ctx.fillRect(tx - 300, y, 300, 4);
+        y += 52;
+        ctx.fillStyle = P.sub;
+        ctx.font = '600 32px ' + KUFI;
+        ofWrapText(ctx, subline, W - 144, 2).forEach((ln) => { ctx.fillText(ln, tx, y); y += 44; });
+        drawBottom(tx, 'right');
+      } else if (layout === 2) {
+        // poster: photo band on top, type block below the gold rule
+        drawCover(0, 0, W, 560, 0);
+        ctx.fillStyle = P.accent;
+        ctx.fillRect(0, 560, W, 6);
+        pill(kicker, W - 56, 96, 'right');
+        const tx = W - 72;
+        ctx.textAlign = 'right';
+        ctx.fillStyle = P.ink;
+        ctx.font = '800 46px ' + KUFI;
+        let y = 664;
+        ofWrapText(ctx, headline, W - 144, 3).forEach((ln) => { ctx.fillText(ln, tx, y); y += 62; });
+        y += 6;
+        ctx.fillStyle = P.accent;
+        ctx.fillRect(tx - 260, y, 260, 4);
+        y += 54;
+        ctx.fillStyle = P.sub;
+        ctx.font = '600 30px ' + KUFI;
+        ofWrapText(ctx, subline, W - 144, 2).forEach((ln) => { ctx.fillText(ln, tx, y); y += 46; });
+        drawBottom(tx, 'right');
+      } else if (layout === 3) {
+        // centered composition: kicker, framed photo, centered headline
+        ctx.textAlign = 'center';
+        ctx.fillStyle = P.kicker;
+        ctx.font = '800 30px ' + KUFI;
+        ctx.fillText(kicker, W / 2, 96);
+        drawCover(230, 132, 620, 468, 28);
+        ctx.fillStyle = P.ink;
+        ctx.font = '800 44px ' + KUFI;
+        let y = 690;
+        ofWrapText(ctx, headline, W - 170, 3).forEach((ln) => { ctx.fillText(ln, W / 2, y); y += 58; });
+        y += 8;
+        ctx.fillStyle = P.accent;
+        ctx.fillRect(W / 2 - 140, y, 280, 4);
+        y += 56;
+        ctx.fillStyle = P.sub;
+        ctx.font = '600 30px ' + KUFI;
+        ofWrapText(ctx, subline, W - 220, 2).forEach((ln) => { ctx.fillText(ln, W / 2, y); y += 44; });
+        drawBottom(W / 2, 'center');
+      } else {
+        // layout 0 — classic side panel (photo left, RTL type right)
+        ctx.strokeStyle = P.frame;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(30, 30, W - 60, H - 60);
+        drawCover(66, 214, 420, 636, 26);
+        const tx = W - 72;
+        const textW = W - 66 - 420 - 72 - 72;
+        ctx.textAlign = 'right';
+        ctx.fillStyle = P.kicker;
+        ctx.font = '800 40px ' + KUFI;
+        ctx.fillText(kicker, tx, 138);
+        ctx.fillStyle = P.ink;
+        ctx.font = '800 50px ' + KUFI;
+        let y = 300;
+        ofWrapText(ctx, headline, textW, 5).forEach((ln) => { ctx.fillText(ln, tx, y); y += 72; });
+        y += 6;
+        ctx.fillStyle = P.accent;
+        ctx.fillRect(tx - 300, y, 300, 4);
+        y += 64;
+        ctx.fillStyle = P.sub;
+        ctx.font = '600 33px ' + KUFI;
+        ofWrapText(ctx, subline, textW, 4).forEach((ln) => { ctx.fillText(ln, tx, y); y += 52; });
+        drawChip(tx, y + 30);
+        drawBottom(tx, 'right');
+      }
 
       const dataUrl = cv.toDataURL('image/jpeg', 0.92);
       imgEl.src = dataUrl;

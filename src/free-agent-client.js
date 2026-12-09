@@ -97,6 +97,11 @@ function buildFahmyFreeBody(brief, steer = null) {
   const steerHint = steer && typeof steer.hint === 'string' ? steer.hint.slice(0, 300) : '';
   const steerAvoid = steer && Array.isArray(steer.avoid) ? steer.avoid.filter(x => typeof x === 'string').slice(0, 7) : [];
   const steerTopics = steer && Array.isArray(steer.topics) ? steer.topics.filter(x => typeof x === 'string').slice(0, 7) : [];
+  const steerStyle = steer && steer.style && typeof steer.style === 'object'
+    ? { key: String(steer.style.key || '').slice(0, 30), label: String(steer.style.label || '').slice(0, 90), rules: String(steer.style.rules || '').slice(0, 320) }
+    : null;
+  const steerOpeners = steer && Array.isArray(steer.avoidOpeners)
+    ? steer.avoidOpeners.filter(x => typeof x === 'string' && x.trim()).slice(0, 7) : [];
   const systemPrompt =
     'أنت فهمي، مدير تسويق محترف خبير لبراند MAVI لتفصيل الفساتين على المقاس — تفكر نيابة عن فريق تسويق كامل ' +
     '(باحث بيانات، مستشار سوق ومنافسين، خبير محتوى وقنوات، مخطط تنفيذ)، وبتجهز للمالكة فكرة واحدة كل يوم ' +
@@ -117,7 +122,10 @@ function buildFahmyFreeBody(brief, steer = null) {
     'أعد JSON فقط بمفاتيح: analysis (تحليل المدير قبل الفكرة — الموقف من الأرقام + قراءة السوق والموسم والمنافسين + القرار وليه، من ١٢٠ إلى ٩٠٠ حرف)، ' +
     'title (عنوان قوي محدد حتى ١٤٠ حرف)، body (التفاصيل الكاملة من ٧٠٠ إلى ١٦٠٠ حرف)، steps (مصفوفة من ٣ إلى ٦ خطوات عملية قصيرة)، ' +
     'measure (إزاي نعرف إن الفكرة نجحت — من علامة لتلات علامات بسيطة، حتى ٣٠٠ حرف)، ' +
-    'post (بوست تسويقي جاهز للنشر على فيسبوك أو إنستجرام باسم MAVI يقدّم فكرة اليوم للعميلات — عربي جذاب مع إيموجي، من ١٥٠ إلى ٩٠٠ حرف، ' +
+    'post (بوست تسويقي جاهز للنشر على فيسبوك أو إنستجرام باسم MAVI يقدّم فكرة اليوم للعميلات — من ١٥٠ إلى ٩٠٠ حرف، ' +
+    'مكتوب بالكامل بالأسلوب المحدد في post_style: الافتتاحية والإغلاق وبنية النص لازم يطبّقوا rules بتاعته، ' +
+    'وممنوع افتتاحيات مكررة من avoid_recent_openers أو صيغ جاهزة زي «لو بتحبي…» و«إيه رأيك…» أو ختام البوست بسؤال «ولا»، ' +
+    'وإيموجي بحد أقصى اتنين في أماكن متغيّرة مش في كل سطر، ' +
     'يذكر ما هو عام ومعلوم فقط: أسماء الموديلات والأسعار العامة ومدة التنفيذ — ممنوع أسماء عميلات أو أرقام مخترعة أو تفاصيل طلبات خاصة، ' +
     'وهاشتاقات مثل #MAVI #تفصيل_على_المقاس، ولو محتاج رابط المتجر اكتبي [رابط المتجر] كنص ثابت)، ' +
     'وad (إعلان مدفوع كامل جاهز للاستخدام المباشر — object بمفاتيح: headline عنوان إعلاني عام حتى ١٠٠ حرف من غير أرقام الطلبات، ' +
@@ -138,13 +146,15 @@ function buildFahmyFreeBody(brief, steer = null) {
           data: brief,
           ...(steerLabel ? { angle: steerLabel, plan_hint: steerHint, avoid_recent_titles: steerAvoid } : {}),
           ...(steerTopics.length ? { avoid_recent_topics: steerTopics } : {}),
+          ...(steerStyle ? { post_style: steerStyle } : {}),
+          ...(steerOpeners.length ? { avoid_recent_openers: steerOpeners } : {}),
           note: 'كل الأرقام في data حقيقية من قاعدة بيانات النظام لحظة الفحص — التحليل مبني عليها فقط',
         }),
       },
     ],
     stream: false,
     max_tokens: 3500,
-    temperature: 0.35,
+    temperature: 0.6,
   };
 }
 
