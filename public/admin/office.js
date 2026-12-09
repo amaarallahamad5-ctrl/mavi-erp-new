@@ -438,7 +438,14 @@
     const canDraftOrder = isOrder && OFFICE_STATE.allowedKinds.some(k => k.subject_type === 'order');
     const canDraftCustom = !isOrder && c.subject_type === 'custom_request' && OFFICE_STATE.allowedKinds.some(k => k.subject_type === 'custom_request');
     const canDraftSubject = canDraftOrder || canDraftCustom;
+    const financeHtml = renderOwnerCaseFinance(c);
+    const hasMore = !!(c.next_step_ar || promiseInfo || stageInfo || financeHtml || (!compact && canDraftSubject));
 
+    /* CALM ROW (ops complaint 09.12 «كروت غير مفيدة وعاملين زحمة في الموقع»):
+       the case is now ONE identity line + ONE why line + ONE open button.
+       Everything secondary (stage dates, money, draft/history actions) lives
+       behind a native <details> the reader opens on demand — and the NEXT
+       STEP rides in the summary so the row stays actionable at a glance. */
     return `
       <article class="of-case-card prio-${Number(c.priority_rank || 9)}" data-case-id="${Number(c.id)}" data-case-kind="${esc(c.case_kind)}">
         <div class="of-case-top">
@@ -447,23 +454,26 @@
             <span class="of-code">${esc(c.subject_code)}</span>
             ${episodeBadge}
           </div>
-          <span class="of-pill" title="قالب مسؤولية لتنظيم العمل البشري وليس موظفًا آليًا">
-            المسؤول: ${esc(c.assignee_name_ar)}${c.assignee_title_ar ? ' · ' + esc(c.assignee_title_ar) : ''}
-          </span>
+          <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">
+            <span class="of-pill" title="قالب مسؤولية لتنظيم العمل البشري وليس موظفًا آليًا">
+              المسؤول: ${esc(c.assignee_name_ar)}${c.assignee_title_ar ? ' · ' + esc(c.assignee_title_ar) : ''}
+            </span>
+            <button type="button" class="btn primary sm" data-open-subject-type="${esc(c.subject_type)}" data-open-subject-id="${Number(c.subject_id)}" data-open-subject-code="${esc(c.subject_code)}" onclick="officeOpenSubject(this.dataset.openSubjectType, Number(this.dataset.openSubjectId), this.dataset.openSubjectCode)">
+              ${openLabel} ›
+            </button>
+          </div>
         </div>
-        <div>
-          <div class="of-case-reason">${esc(c.reason_ar)}</div>
-          ${c.next_step_ar ? `<div class="of-case-next">الخطوة التالية: ${esc(c.next_step_ar)}</div>` : ''}
-        </div>
-        ${(promiseInfo || stageInfo) ? `<div class="of-meta-row">${stageInfo}${promiseInfo}</div>` : ''}
-        ${renderOwnerCaseFinance(c)}
-        <div class="of-actions">
-          <button type="button" class="btn primary sm" data-open-subject-type="${esc(c.subject_type)}" data-open-subject-id="${Number(c.subject_id)}" data-open-subject-code="${esc(c.subject_code)}" onclick="officeOpenSubject(this.dataset.openSubjectType, Number(this.dataset.openSubjectId), this.dataset.openSubjectCode)">
-            ${openLabel} ›
-          </button>
-          ${!compact && canDraftSubject ? `<button type="button" class="btn sm" data-prefill-type="${esc(c.subject_type)}" data-prefill-id="${Number(c.subject_id)}" data-prefill-code="${esc(c.subject_code)}" data-prefill-kind="${esc(c.case_kind)}" onclick="officePrefillDraftFromCase(this.dataset.prefillCode, this.dataset.prefillKind, this.dataset.prefillType, Number(this.dataset.prefillId))">تحضير مسودة متابعة</button>` : ''}
-          ${!compact ? `<button type="button" class="btn ghost sm" data-hist-type="${esc(c.subject_type)}" data-hist-id="${Number(c.subject_id)}" data-hist-code="${esc(c.subject_code)}" onclick="officeShowCaseHistory(this.dataset.histType, Number(this.dataset.histId), this.dataset.histCode)">سجل الحلقات</button>` : ''}
-        </div>
+        <div class="of-case-reason" title="${esc(c.reason_ar)}">${esc(c.reason_ar)}</div>
+        ${hasMore ? `
+        <details class="of-case-more">
+          <summary>${c.next_step_ar ? 'الخطوة التالية: ' + esc(c.next_step_ar) : 'التفاصيل'}</summary>
+          ${(promiseInfo || stageInfo) ? `<div class="of-meta-row">${stageInfo}${promiseInfo}</div>` : ''}
+          ${financeHtml}
+          <div class="of-actions">
+            ${!compact && canDraftSubject ? `<button type="button" class="btn sm" data-prefill-type="${esc(c.subject_type)}" data-prefill-id="${Number(c.subject_id)}" data-prefill-code="${esc(c.subject_code)}" data-prefill-kind="${esc(c.case_kind)}" onclick="officePrefillDraftFromCase(this.dataset.prefillCode, this.dataset.prefillKind, this.dataset.prefillType, Number(this.dataset.prefillId))">تحضير مسودة متابعة</button>` : ''}
+            ${!compact ? `<button type="button" class="btn ghost sm" data-hist-type="${esc(c.subject_type)}" data-hist-id="${Number(c.subject_id)}" data-hist-code="${esc(c.subject_code)}" onclick="officeShowCaseHistory(this.dataset.histType, Number(this.dataset.histId), this.dataset.histCode)">سجل الحلقات</button>` : ''}
+          </div>
+        </details>` : ''}
       </article>
     `;
   }
@@ -760,6 +770,12 @@
     const res = j.result || null;
     const facts = res && Array.isArray(res.facts_used) ? res.facts_used : [];
     const checklist = res && Array.isArray(res.review_checklist) ? res.review_checklist : [];
+    /* CALM DRAFT CARD (ops complaint 09.12): the draft text and the decision
+       card stay fully visible; the data walls (context facts, used facts,
+       applied values, review checklist) fold into one <details> row. */
+    const ctxFacts = Array.isArray(j.context_facts) ? j.context_facts : [];
+    const appliesList = (isOwner() && Array.isArray(j.applies)) ? j.applies : [];
+    const dataCount = ctxFacts.length + facts.length + appliesList.length + checklist.length;
     const orderCode = cardOpts.hideOpenSubject ? '' : resolveJobOrderCode(j);
     const customId = cardOpts.hideOpenSubject ? 0 : resolveJobCustomId(j);
     const displaySubjectRef = resolveJobOrderCode(j) || (resolveJobCustomId(j) ? `CUSTOM-${resolveJobCustomId(j)}` : j.subject_ref);
@@ -842,42 +858,40 @@
             `}
           </div>
 
-          ${(() => {
-            const ctxFacts = Array.isArray(j.context_facts) ? j.context_facts : [];
-            if (!ctxFacts.length) return '';
-            return `
+          ${dataCount ? `
+          <details class="of-job-more">
+            <summary>📊 البيانات الحقيقية والضوابط (${dataCount})</summary>
+            ${ctxFacts.length ? `
               <div>
                 <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:6px">بيانات الكارت الحقيقية من النظام:</div>
                 <div class="of-facts-grid">
                   ${ctxFacts.map(f => `<div class="of-fact-item"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}
                 </div>
-              </div>`;
-          })()}
-
-          ${facts.length ? `
-            <div>
-              <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:6px">الحقائق المستخدمة وقت توليد المسودة:</div>
-              <div class="of-facts-grid">
-                ${facts.map(f => `<div class="of-fact-item"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}
+              </div>` : ''}
+            ${facts.length ? `
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:6px">الحقائق المستخدمة وقت توليد المسودة:</div>
+                <div class="of-facts-grid">
+                  ${facts.map(f => `<div class="of-fact-item"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}
+                </div>
               </div>
-            </div>
-          ` : ''}
-
-          ${isOwner() && Array.isArray(j.applies) && j.applies.length ? `
-            <div>
-              <div style="font-size:12px;font-weight:700;color:#1a7f37;margin-bottom:6px">✓ اللي اتنفذ فعليًا من هذا الكارت:</div>
-              ${j.applies.map(a => `
-                <div style="border:1px solid #bfdfc2;border-inline-start:4px solid #1a7f37;border-radius:10px;padding:8px 12px;margin-bottom:6px;background:#f7fbf7;font-size:12.5px;color:#14532d">
-                  ${esc(a.summary_ar)} — <span style="color:#5a6b82">${esc(officeArDate(new Date(a.created_at).toISOString()))}${a.restored_at ? ' (رجعت بعدها القيمة السابقة)' : ''}</span>
-                  ${a.restorable ? `<button type="button" class="btn ghost sm" data-restore-aply="${esc(a.id)}" data-restore-aply-job="${esc(j.id)}" ${inflight ? 'disabled' : ''} onclick="officeRestoreSuggestion(this.dataset.restoreAplyJob, this.dataset.restoreAply)">↩ رجّعي القيمة السابقة</button>` : ''}
-                </div>`).join('')}
-            </div>` : ''}
-
-          ${checklist.length ? `
-            <div>
-              <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:4px">ضوابط المراجعة قبل الاستخدام اليدوي:</div>
-              <ul class="of-checklist">${checklist.map(item => `<li>${esc(item)}</li>`).join('')}</ul>
-            </div>
+            ` : ''}
+            ${appliesList.length ? `
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#1a7f37;margin-bottom:6px">✓ اللي اتنفذ فعليًا من هذا الكارت:</div>
+                ${appliesList.map(a => `
+                  <div style="border:1px solid #bfdfc2;border-inline-start:4px solid #1a7f37;border-radius:10px;padding:8px 12px;margin-bottom:6px;background:#f7fbf7;font-size:12.5px;color:#14532d">
+                    ${esc(a.summary_ar)} — <span style="color:#5a6b82">${esc(officeArDate(new Date(a.created_at).toISOString()))}${a.restored_at ? ' (رجعت بعدها القيمة السابقة)' : ''}</span>
+                    ${a.restorable ? `<button type="button" class="btn ghost sm" data-restore-aply="${esc(a.id)}" data-restore-aply-job="${esc(j.id)}" ${inflight ? 'disabled' : ''} onclick="officeRestoreSuggestion(this.dataset.restoreAplyJob, this.dataset.restoreAply)">↩ رجّعي القيمة السابقة</button>` : ''}
+                  </div>`).join('')}
+              </div>` : ''}
+            ${checklist.length ? `
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:4px">ضوابط المراجعة قبل الاستخدام اليدوي:</div>
+                <ul class="of-checklist">${checklist.map(item => `<li>${esc(item)}</li>`).join('')}</ul>
+              </div>
+            ` : ''}
+          </details>
           ` : ''}
         ` : `
           <div class="of-empty" style="padding:14px">
@@ -1117,7 +1131,7 @@
         : '';
       return `<div class="of-tb-card" id="of-tb-card-${esc(it.id)}">
         <div class="of-tb-card-head"><span class="of-pill ${cat.cls}">${cat.label}</span><b>${esc(it.title)}</b>${lateTag}</div>
-        <textarea id="of-tb-text-${esc(it.id)}" rows="3" dir="rtl">${esc(it.text)}</textarea>
+        <textarea id="of-tb-text-${esc(it.id)}" rows="2" dir="rtl">${esc(it.text)}</textarea>
         <div class="of-tb-actions">
           ${it.wa_phone ? `<button type="button" class="btn primary sm" onclick="officeTbSend('${esc(it.id)}', '${esc(it.wa_phone)}')">💬 ابعت واتساب</button>` : `<span class="of-muted">مفيش رقم تليفون مسجل للعميلة</span>`}
           <button type="button" class="btn sm" onclick="officeTbDone('${esc(it.id)}')">✅ خلصت</button>
