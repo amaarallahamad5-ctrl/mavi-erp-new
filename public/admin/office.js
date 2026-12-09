@@ -3092,65 +3092,121 @@
     const planAr = idea && idea.plan_kind && FAHMY_PLAN_AR[idea.plan_kind] ? FAHMY_PLAN_AR[idea.plan_kind] : '';
     const dayAr = officeArDate(idea.day ? idea.day + 'T09:00:00Z' : new Date().toISOString());
     return `
-      <div style="border:1px solid #dbe4ef;border-radius:14px;padding:14px 16px;background:#f8fafc">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
-          <strong style="font-size:15px;color:#172b4b">${esc(idea.title_ar)}</strong>
+      <div class="of-idea${compact ? ' of-idea-compact' : ''}">
+        <div class="of-idea-head">
+          <strong class="of-idea-title">${esc(idea.title_ar)}</strong>
           ${compact
             ? `<span class="of-pill test">${esc(dayAr)}</span>`
             : (idea.source === 'ai'
               ? `<span class="of-pill ok" title="اتحضرت ببحث الذكاء الاصطناعي على بيانات النظام الحقيقية">🔎 بحث بالذكاء الاصطناعي — من بيانات النظام</span>`
               : `<span class="of-pill test" title="اتحضرت محليًا من بيانات النظام الحقيقية">محلية — من بيانات النظام</span>`)}
         </div>
-        ${compact ? '' : `<div style="font-size:11px;color:#8a93a3;margin-top:2px">${esc(dayAr)} — من بيانات النظام الحقيقية${planAr ? ' · خطة الفريق: ' + esc(planAr) : ''}</div>`}
+        ${compact ? '' : `<div class="of-idea-sub">${esc(dayAr)} — من بيانات النظام الحقيقية${planAr ? ' · خطة الفريق: ' + esc(planAr) : ''}</div>`}
         ${!compact && analysis ? `
-        <div style="margin-top:10px;background:#eef3fb;border:1px solid #d5e0f0;border-radius:11px;padding:10px 12px">
-          <div style="font-size:12px;font-weight:800;color:#2b4a77;margin-bottom:4px">🧠 تفكير المدير قبل الفكرة</div>
-          <div style="font-size:12.5px;line-height:1.8;color:#31517d;white-space:pre-wrap">${esc(analysis)}</div>
-        </div>` : ''}
-        <div style="margin-top:10px;white-space:pre-wrap;line-height:1.9;font-size:13.5px;color:#243b53">${esc(idea.body_ar)}</div>
+        <details class="of-note" open>
+          <summary class="of-note-sum">🧠 تفكير المدير قبل الفكرة</summary>
+          <div class="of-note-body think">${esc(analysis)}</div>
+        </details>` : ''}
+        <div class="of-idea-body">${esc(idea.body_ar)}</div>
         ${facts.length ? `
-          <div style="margin-top:12px">
-            <div style="font-size:12px;font-weight:700;color:#41566e;margin-bottom:6px">الأرقام من النظام:</div>
+          <div class="of-idea-block">
+            <div class="of-idea-label">الأرقام من النظام:</div>
             <div class="of-facts-grid">
               ${facts.map(f => `<div class="of-fact-item"><span>${esc(f.label)}</span><strong>${esc(f.value)}</strong></div>`).join('')}
             </div>
           </div>` : ''}
         ${steps.length ? `
-          <div style="margin-top:12px">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-              <div style="font-size:12px;font-weight:700;color:#41566e">${compact ? 'الخطوات بالترتيب:' : 'خطوات التنفيذ — علمي على كل خطوة تخلصيها:'}</div>
+          <div class="of-idea-block">
+            <div class="of-idea-row">
+              <div class="of-idea-label">${compact ? 'الخطوات بالترتيب:' : 'خطوات التنفيذ — علمي على كل خطوة تخلصيها:'}</div>
               ${!compact ? `<span class="of-pill ${execState === 'done' ? 'ok' : 'test'}">${execDone} / ${steps.length} اتنفذت</span>` : ''}
             </div>
-            <ol style="margin:0;padding-inline-start:20px;line-height:1.9;font-size:13px;color:#243b53">
+            <ol class="of-steps">
               ${steps.map((st, i) => (!compact && idea.day
-                ? `<li data-exec-step="${i}" onclick="officeFahmyToggleStep('${esc(idea.day)}', ${i})" style="cursor:pointer;user-select:none;${marks[i] ? 'text-decoration:line-through;color:#1a7f37;' : ''}"><span style="display:inline-block;width:18px;text-align:center;${marks[i] ? 'color:#1a7f37;font-weight:800;' : 'color:#8a93a3;'}">${marks[i] ? '☑' : '☐'}</span> ${esc(st)}</li>`
+                ? `<li data-exec-step="${i}" onclick="officeFahmyToggleStep('${esc(idea.day)}', ${i})" class="of-step${marks[i] ? ' done' : ''}"><span class="of-step-box">${marks[i] ? '☑' : '☐'}</span> ${esc(st)}</li>`
                 : `<li>${esc(st)}</li>`)).join('')}
             </ol>
             ${!compact && execState === 'done' ? `
-              <div style="margin-top:10px;border:2px solid #1a7f37;border-radius:12px;background:#f0faf1;padding:12px;text-align:center">
-                <span style="font-size:15px;font-weight:800;color:#14532d">✅ الفكرة دي اتنفذت بالكامل — مبروك! 🎉</span>
-              </div>` : ''}
+              <div class="of-done-banner">✅ الفكرة دي اتنفذت بالكامل — مبروك! 🎉</div>` : ''}
             ${!compact && execState === 'started' ? `
-              <div style="margin-top:8px"><button type="button" class="btn ghost sm" onclick="officeFahmyResetExec('${esc(idea.day)}')">↺ صفّري علامات التنفيذ</button></div>` : ''}
-            ${!compact && !execState ? `<div style="margin-top:6px;font-size:11.5px;color:#8a93a3">أول ما تأشري على أول خطوة، التنفيذ يبدأ يتحفظ تلقائيًا.</div>` : ''}
+              <div class="of-idea-actions"><button type="button" class="btn ghost sm" onclick="officeFahmyResetExec('${esc(idea.day)}')">↺ صفّري علامات التنفيذ</button></div>` : ''}
+            ${!compact && !execState ? `<div class="of-idea-hint">أول ما تأشري على أول خطوة، التنفيذ يبدأ يتحفظ تلقائيًا.</div>` : ''}
           </div>` : ''}
         ${!compact && measure ? `
-          <div style="margin-top:10px;background:#f0faf1;border:1px solid #d8ecd9;border-radius:11px;padding:10px 12px">
-            <div style="font-size:12px;font-weight:800;color:#14532d;margin-bottom:4px">📏 إزاي نعرف إن الفكرة نجحت</div>
-            <div style="font-size:12.5px;line-height:1.8;color:#1a5c2e;white-space:pre-wrap">${esc(measure)}</div>
-          </div>` : ''}
-        ${!compact && idea.post_ar ? (() => {
-          const post = String(idea.post_ar);
-          return `
-          <div style="margin-top:10px;background:#eef6fb;border:1px solid #cfe0f0;border-radius:11px;padding:10px 12px">
-            <div style="font-size:12px;font-weight:800;color:#23538d;margin-bottom:4px">📝 بوست النهاردة الجاهز للنشر — فهمي كتبهولك، انسخيه وانشريه بنفسك</div>
-            <div style="background:#fff;border:1px dashed #c9d6e5;border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.9;color:#243b53;white-space:pre-wrap" dir="auto">${esc(post)}</div>
-            <div class="of-actions" style="margin-top:9px">
-              <button type="button" class="btn primary sm" onclick='officeCopyFahmyPost(${jsAttr(post)})'>📋 انسخي البوست (الرابط بيتحط لوحده)</button>
-            </div>
-          </div>`;
-        })() : ''}
+        <details class="of-note">
+          <summary class="of-note-sum ok">📏 إزاي نعرف إن الفكرة نجحت</summary>
+          <div class="of-note-body ok">${esc(measure)}</div>
+        </details>` : ''}
       </div>`;
+  }
+
+  /* ---------- حزمة اليوم الجاهزة: صورة + بوست + إعلان (للاستخدام المباشر) ---------- */
+  function officeFahmyKitHtml(idea) {
+    const post = idea && typeof idea.post_ar === 'string' ? idea.post_ar.trim() : '';
+    const ad = idea && idea.ad && typeof idea.ad === 'object' ? idea.ad : null;
+    const spec = idea && idea.image_spec && typeof idea.image_spec === 'object' ? idea.image_spec : null;
+
+    const imageCard = `
+      <div class="of-kit-card">
+        <h5>🖼️ صورة جاهزة للنشر</h5>
+        <img id="of-fahmy-img" class="of-kit-img" alt="صورة حزمة اليوم — بترسم الآن">
+        <div class="of-kit-actions">
+          <button type="button" class="btn primary sm" id="of-fahmy-img-dl" onclick="officeDownloadFahmyImage()">⬇️ تنزيل الصورة (1080×1080)</button>
+        </div>
+        <div class="of-kit-note">مرسومة من صورة موديل حقيقي في كتالوجك + ألوان MAVI — بدون أي صور مخترعة.</div>
+      </div>`;
+
+    const postCard = post ? `
+      <div class="of-kit-card">
+        <h5>✍️ بوست جاهز للنشر</h5>
+        <div class="of-kit-text" dir="auto">${esc(post)}</div>
+        <div class="of-kit-actions">
+          <button type="button" class="btn primary sm" id="of-fahmy-post-copy" onclick='officeCopyFahmyPost(${jsAttr(post)})'>📋 انسخي البوست (الرابط بيتحط لوحده)</button>
+        </div>
+      </div>` : '';
+
+    let adCard = '';
+    if (ad) {
+      const adText = [
+        ad.headline,
+        '',
+        ad.primary_text,
+        '',
+        `الجمهور: ${ad.audience}`,
+        `مكان النشر: ${ad.placement}`,
+        `الهدف: ${ad.objective}`,
+        `الميزانية: ${ad.budget_egp} جنيه/يوم × ${ad.duration_days} يوم = ${ad.total_egp} جنيه`,
+        `زر الإجراء: ${ad.cta}`,
+        ...(Array.isArray(ad.tips) && ad.tips.length ? ['', 'نصائح فهمي:', ...ad.tips.map((t, i) => `${i + 1}. ${t}`)] : []),
+      ].join('\n');
+      adCard = `
+      <div class="of-kit-card">
+        <h5>📣 إعلان بتفاصيله — جاهز للنسخ</h5>
+        <div class="of-kit-ad-head">${esc(ad.headline)}</div>
+        <div class="of-kit-text" dir="auto">${esc(ad.primary_text)}</div>
+        <div class="of-kit-ad-grid">
+          <div class="of-kit-ad-item"><span>الجمهور</span>${esc(ad.audience)}</div>
+          <div class="of-kit-ad-item"><span>مكان النشر</span>${esc(ad.placement)}</div>
+          <div class="of-kit-ad-item"><span>الهدف</span>${esc(ad.objective)}</div>
+          <div class="of-kit-ad-item"><span>الميزانية</span>${esc(String(ad.budget_egp))} جنيه/يوم × ${esc(String(ad.duration_days))} يوم = <b>${esc(String(ad.total_egp))} جنيه</b></div>
+          <div class="of-kit-ad-item"><span>زر الإجراء</span>${esc(ad.cta)}</div>
+          <div class="of-kit-ad-item"><span>المدة</span>${esc(String(ad.duration_days))} يوم</div>
+        </div>
+        ${Array.isArray(ad.tips) && ad.tips.length ? `<ul class="of-kit-tips">${ad.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+        <div class="of-kit-actions">
+          <button type="button" class="btn primary sm" id="of-fahmy-ad-copy" onclick='officeCopyFahmyAd(${jsAttr(adText)})'>📋 انسخي الإعلان كله</button>
+        </div>
+        <div class="of-kit-note">الميزانية اقتراح تنفيذي — الإعلان بيتنشر بإيدك بعد ما تراجعه، مفيش إنفاق تلقائي.</div>
+      </div>`;
+    }
+
+    return `
+      <div class="of-kit-grid">
+        ${imageCard}
+        ${postCard}
+        ${adCard}
+      </div>
+      ${!post && !ad ? `<div class="of-kit-note">حزمة اليوم هتكتمل أول ما فهمي يخلص بحثه — اضغطي «حاول البحث الذكي تاني» لو مشتغل.</div>` : ''}`;
   }
 
   window.officeOpenFahmyModal = async function () {
@@ -3166,12 +3222,12 @@
       const idea = data.idea;
       const previous = Array.isArray(data.previous) ? data.previous : [];
       const engineLine = idea.source === 'ai'
-        ? `<div id="of-fahmy-engine" style="margin-top:10px;font-size:12.5px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:8px 12px">✅ فكرة النهاردة اتحضرت ببحث ذكي على بيانات النظام الحقيقية${idea.ai_model ? ` <small style="color:#5a6b82">(محرك البحث: ${esc(idea.ai_model)})</small>` : ''}</div>`
+        ? `<div id="of-fahmy-engine" class="of-status ok">✅ فكرة النهاردة اتحضرت ببحث ذكي على بيانات النظام الحقيقية${idea.ai_model ? ` <small>(محرك البحث: ${esc(idea.ai_model)})</small>` : ''}</div>`
         : (() => {
             const st = data.ai_status;
-            const reason = st && !st.ok && st.error_ar ? `<br><small style="color:#8a6a1f">آخر محاولة بحث ذكي فشلت — السبب: ${esc(st.error_ar)}</small>` : '';
-            return `<div id="of-fahmy-engine" style="margin-top:10px;font-size:12.5px;color:#7a4d00;background:#fcf8ee;border:1px solid #f0e3c7;border-radius:10px;padding:8px 12px">فهمي شغال دلوقتي بالتحليل المحلي لبيانات النظام — البحث الذكي مش متصل${reason}. مش هتأخر على فكرة، ولو اتصّل هيرقّي الفكرة لوحده.
-              <div style="margin-top:8px"><button type="button" class="btn sm" id="of-fahmy-retry-btn" onclick="officeFahmyRetryAi()">🔁 حاول البحث الذكي تاني دلوقتي</button></div>
+            const reason = st && !st.ok && st.error_ar ? `<br><small>آخر محاولة بحث ذكي فشلت — السبب: ${esc(st.error_ar)}</small>` : '';
+            return `<div id="of-fahmy-engine" class="of-status warn">فهمي شغال دلوقتي بالتحليل المحلي لبيانات النظام — البحث الذكي مش متصل${reason}. مش هتأخر على فكرة، ولو اتصّل هيرقّي الفكرة لوحده.
+              <div class="of-status-actions"><button type="button" class="btn sm" id="of-fahmy-retry-btn" onclick="officeFahmyRetryAi()">🔁 حاول البحث الذكي تاني دلوقتي</button></div>
             </div>`;
           })();
       const gw = data.geo_watch;
@@ -3179,64 +3235,101 @@
         ? `📈 مهارة الظهور — فيه ${gw.problems.length} مشكلة محتاجة حل`
         : '📈 مهارة الظهور في جوجل والـAI';
       const geoLine = gw ? (gw.all_ok
-        ? `<div style="margin-top:8px;font-size:12px;color:#1a7f37;background:#f7fbf7;border:1px solid #bfdfc2;border-radius:10px;padding:7px 12px">📈 الظهور ${gw.score}/100 — كل الصفحات موجودة ومنشورة ✅ فهمي بيراقب تلقائيًا كل شوية.</div>`
+        ? `<div class="of-status ok">📈 الظهور ${gw.score}/100 — كل الصفحات موجودة ومنشورة ✅ فهمي بيراقب تلقائيًا كل شوية.</div>`
         : (gw.is_new
-          ? `<div style="margin-top:8px;font-size:12.5px;color:#8c3038;background:#fdf4f4;border:1px solid #e7b9bd;border-radius:10px;padding:8px 12px"><b>🚨 فهمي بيراقب الظهور لوحده — لقى ${gw.problems.length} مشكلة وابعتلك خطة الحل جوة «مهارة الظهور» تحت.</b></div>`
-          : `<div style="margin-top:8px;font-size:12px;color:#7a4d00;background:#fcf8ee;border:1px solid #f0e3c7;border-radius:10px;padding:7px 12px">📈 الظهور ${gw.score == null ? '—' : gw.score + '/100'} — فيه ${gw.problems.length} مشكلة معروفة بيتابعها فهمي (فتحتيها قبل كده).</div>`)) : '';
+          ? `<div class="of-status bad"><b>🚨 فهمي بيراقب الظهور لوحده — لقى ${gw.problems.length} مشكلة وابعتلك خطة الحل جوة «مهارة الظهور» تحت.</b></div>`
+          : `<div class="of-status warn">📈 الظهور ${gw.score == null ? '—' : gw.score + '/100'} — فيه ${gw.problems.length} مشكلة معروفة بيتابعها فهمي (فتحتيها قبل كده).</div>`)) : '';
       modal.innerHTML = `
-        <h3 style="margin:0;color:#172b4b">🔔 فهمي بتاع التسويق — فكرة النهاردة</h3>
-        <div class="sub" style="margin-top:4px">فكرة واحدة كل يوم مبنية على بحث في أرقام وطلبات وموديلات حقيقية من النظام — بلا موظفين وهمية وبلا كلام فضفاض.</div>
-        <div style="margin-top:14px">
-          ${officeFahmyIdeaHtml(idea, false)}
-        </div>
-        ${engineLine}
-        ${geoLine}
-        <div id="of-fahmy-check-result" style="margin-top:8px;font-size:12.5px;color:#243b53"></div>
-        <details style="margin-top:10px">
-          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">تفعيل البحث الذكي بمفتاح (لو بعتلك المفتاح قبل كده) ‹</summary>
-          <div style="margin-top:8px;font-size:12.5px;color:#5a6b82;line-height:1.8">مفتاح OpenRouter الصحيح بيبدأ بـ <b dir="ltr">sk-or-v1-</b> وبعده ٦٤ حرف صغير وأرقام (٧٣ حرف في الكل)، وبيتلاقي في صفحة المفاتيح في حسابك على موقع openrouter.ai — انسخيه كامل في سطر واحد من غير مسافات ولا علامات. ودي حاجة اختيارية تمامًا: المفتاح بيكون <b>مساعد</b> للوكيل المجاني اللي شغال — لو الوكيل وقع أو خلص حدّه اليومي المفتاح يكمّل مكانه. ولو عايزة تشيليه خالص دوسي «شيل المفتاح المحفوظ».</div>
-          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
-            <input id="of-fahmy-key-input" type="password" dir="ltr" placeholder="الصقي المفتاح هنا" autocomplete="off" style="flex:1;min-width:220px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
-            <button type="button" class="btn primary sm" id="of-fahmy-key-save-btn" onclick="officeSaveFahmyKey()">حفظ وتفعيل</button>
-            <button type="button" class="btn ghost sm" id="of-fahmy-key-unset-btn" onclick="officeFahmyRemoveKey()">شيل المفتاح المحفوظ</button>
+        <div class="of-kit">
+          <div class="of-kit-head">
+            <div>
+              <div class="of-kit-title">🔔 فهمي — حزمة اليوم التسويقية</div>
+              <div class="of-kit-sub">فكرة واحدة كل يوم من أرقام نظامك الحقيقية — ومعاها الصورة والبوست والإعلان جاهزين للاستخدام المباشر</div>
+            </div>
+            <div class="of-kit-chips">
+              <span class="of-pill test">${esc(officeArDate(idea.day ? idea.day + 'T09:00:00Z' : new Date().toISOString()))}</span>
+              ${idea.plan_kind && FAHMY_PLAN_AR[idea.plan_kind] ? `<span class="of-pill">${esc(FAHMY_PLAN_AR[idea.plan_kind])}</span>` : ''}
+            </div>
           </div>
-        </details>
-        <details style="margin-top:10px">
-          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">مزوّد احتياطي تاني: Alibaba DashScope (Qwen) ‹</summary>
-          <div style="margin-top:8px;font-size:12.5px;color:#5a6b82;line-height:1.8">لو عايزة مزوّد تاني لمسودات المحتوى يشتغل ورا OpenRouter: المفتاح بيتحفظ في السيرفر بس ومش بيخرج، والعداد المحلي بيوقّف الطلبات قبل ما حدّ التجربة يخلص — وده يعني إن مفيش كارت على الحساب أصلًا فمفيش أي مفاجأة فلوس. الحالة دي مصمّمة كطبقة احتياطية بس: لو الأساسي شغال ما هيتستخدمش.</div>
-          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
-            <input id="of-ds-key-input" type="password" dir="ltr" placeholder="الصقي مفتاح sk-... هنا" autocomplete="off" style="flex:1;min-width:220px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
-            <select id="of-ds-model" style="padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px;background:#fff">
-              <option value="qwen-flash">qwen-flash — أسرع وأخف</option>
-              <option value="qwen-max">qwen-max — أقوى صياغة</option>
-              <option value="qwen-plus">qwen-plus — متوازن</option>
-            </select>
-            <input id="of-ds-host-input" type="text" dir="ltr" placeholder="host الورشة (اختياري) زي ws-….aliyuncs.com" autocomplete="off" style="flex:1;min-width:230px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
-            <button type="button" class="btn primary sm" id="of-ds-key-save-btn" onclick="officeSaveDsKey()">حفظ وتفعيل</button>
-            <button type="button" class="btn sm" id="of-ds-test-btn" onclick="officeTestDs()">اختبر الاتصال</button>
-            <button type="button" class="btn ghost sm" id="of-ds-key-unset-btn" onclick="officeDsRemoveKey()">شيل المفتاح</button>
-          </div>
-          <div id="of-ds-result" style="margin-top:8px;font-size:12.5px;line-height:1.7"></div>
-        </details>
-        ${previous.length ? `
-          <details style="margin-top:12px">
-            <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">أفكار الأيام اللي فاتت (${previous.length}) ‹</summary>
-            <div style="display:grid;gap:10px;margin-top:10px">
-              ${previous.map(p => officeFahmyIdeaHtml(p, true)).join('')}
+          ${engineLine}
+          ${geoLine}
+          <div id="of-fahmy-check-result" class="of-kit-check"></div>
+
+          <section class="of-kit-sec">
+            <h4>💡 الفكرة وتفكير فهمي</h4>
+            ${officeFahmyIdeaHtml(idea, false)}
+          </section>
+
+          <section class="of-kit-sec">
+            <h4>🎁 جاهز للاستخدام المباشر — الصورة · البوست · الإعلان</h4>
+            ${officeFahmyKitHtml(idea)}
+          </section>
+
+          <section class="of-kit-sec">
+            <h4>🛠️ مهارات فهمي</h4>
+            <div class="of-skill-grid">
+              <button type="button" class="btn sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية</button>
+              <button type="button" class="btn sm" id="of-fahmy-geo-btn" onclick="officeFahmyGeoModal()">${geoBtnLabel}</button>
+              <button type="button" class="btn sm" id="of-fahmy-posting-btn" onclick="officeFahmyPostingModal()">📣 مهارة أفضل وقت للنشر</button>
+              <button type="button" class="btn sm" id="of-fahmy-posts-btn" onclick="officeFahmyPostsModal()">📝 منشورات جاهزة للنشر</button>
+              <button type="button" class="btn sm" id="of-fahmy-outreach-btn" onclick="officeFahmyOutreachModal()">💬 رسايل وصول للعميلات</button>
+              <button type="button" class="btn sm" id="of-fahmy-check-btn" onclick="officeFahmyCheckConnection()">🔎 فحص اتصال البحث الذكي</button>
+            </div>
+          </section>
+
+          <details class="of-kit-sec">
+            <summary class="of-kit-details">⚙️ الاتصال والمفاتيح (اختياري)</summary>
+            <div class="of-kit-details-body">
+              <details style="margin-top:8px">
+                <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">تفعيل البحث الذكي بمفتاح (لو بعتلك المفتاح قبل كده) ‹</summary>
+                <div style="margin-top:8px;font-size:12.5px;color:#5a6b82;line-height:1.8">مفتاح OpenRouter الصحيح بيبدأ بـ <b dir="ltr">sk-or-v1-</b> وبعده ٦٤ حرف صغير وأرقام (٧٣ حرف في الكل)، وبيتلاقي في صفحة المفاتيح في حسابك على موقع openrouter.ai — انسخيه كامل في سطر واحد من غير مسافات ولا علامات. ودي حاجة اختيارية تمامًا: المفتاح بيكون <b>مساعد</b> للوكيل المجاني اللي شغال — لو الوكيل وقع أو خلص حدّه اليومي المفتاح يكمّل مكانه. ولو عايزة تشيليه خالص دوسي «شيل المفتاح المحفوظ».</div>
+                <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+                  <input id="of-fahmy-key-input" type="password" dir="ltr" placeholder="الصقي المفتاح هنا" autocomplete="off" style="flex:1;min-width:220px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
+                  <button type="button" class="btn primary sm" id="of-fahmy-key-save-btn" onclick="officeSaveFahmyKey()">حفظ وتفعيل</button>
+                  <button type="button" class="btn ghost sm" id="of-fahmy-key-unset-btn" onclick="officeFahmyRemoveKey()">شيل المفتاح المحفوظ</button>
+                </div>
+              </details>
+              <details style="margin-top:10px">
+                <summary style="cursor:pointer;font-size:13px;font-weight:700;color:#23538d">مزوّد احتياطي تاني: Alibaba DashScope (Qwen) ‹</summary>
+                <div style="margin-top:8px;font-size:12.5px;color:#5a6b82;line-height:1.8">لو عايزة مزوّد تاني لمسودات المحتوى يشتغل ورا المزوّد الأساسي: المفتاح بيتحفظ في السيرفر بس ومش بيخرج، والعداد المحلي بيوقّف الطلبات قبل ما حدّ التجربة يخلص — وده يعني إن مفيش كارت على الحساب أصلًا فمفيش أي مفاجأة فلوس. الحالة دي مصمّمة كطبقة احتياطية بس: لو الأساسي شغال ما هيتستخدمش.</div>
+                <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+                  <input id="of-ds-key-input" type="password" dir="ltr" placeholder="الصقي مفتاح sk-... هنا" autocomplete="off" style="flex:1;min-width:220px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
+                  <select id="of-ds-model" style="padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px;background:#fff">
+                    <option value="qwen-flash">qwen-flash — أسرع وأخف</option>
+                    <option value="qwen-max">qwen-max — أقوى صياغة</option>
+                    <option value="qwen-plus">qwen-plus — متوازن</option>
+                  </select>
+                  <input id="of-ds-host-input" type="text" dir="ltr" placeholder="host الورشة (اختياري) زي ws-….aliyuncs.com" autocomplete="off" style="flex:1;min-width:230px;padding:9px 10px;border:1px solid #d5dde7;border-radius:9px;font:inherit;font-size:13px">
+                  <button type="button" class="btn primary sm" id="of-ds-key-save-btn" onclick="officeSaveDsKey()">حفظ وتفعيل</button>
+                  <button type="button" class="btn sm" id="of-ds-test-btn" onclick="officeTestDs()">اختبر الاتصال</button>
+                  <button type="button" class="btn ghost sm" id="of-ds-key-unset-btn" onclick="officeDsRemoveKey()">شيل المفتاح</button>
+                </div>
+                <div id="of-ds-result" style="margin-top:8px;font-size:12.5px;line-height:1.7"></div>
+              </details>
+            </div>
+          </details>
+
+          ${previous.length ? `
+          <details class="of-kit-sec">
+            <summary class="of-kit-details">🗂️ أفكار الأيام اللي فاتت (${previous.length})</summary>
+            <div class="of-kit-details-body">
+              <div class="of-kit-prev">
+                ${previous.map(p => officeFahmyIdeaHtml(p, true)).join('')}
+              </div>
             </div>
           </details>` : ''}
-        <div class="of-actions" style="margin-top:14px">
-          <button type="button" class="btn sm" id="of-fahmy-check-btn" onclick="officeFahmyCheckConnection()">🔎 فحص اتصال البحث الذكي</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-finance-btn" onclick="officeFahmyFinanceModal()">💰 مهارة فهمي المالية</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-geo-btn" onclick="officeFahmyGeoModal()">${geoBtnLabel}</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-posting-btn" onclick="officeFahmyPostingModal()">📣 مهارة أفضل وقت للنشر</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-posts-btn" onclick="officeFahmyPostsModal()">📝 منشورات جاهزة للنشر</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-outreach-btn" onclick="officeFahmyOutreachModal()">💬 رسايل وصول للعميلات</button>
-          <button type="button" class="btn primary sm" id="of-fahmy-read-btn" onclick="officeMarkFahmyRead()">تمام، شفت الفكرة (${esc(idea.day)})</button>
-          <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+
+          <div class="of-kit-foot">
+            <button type="button" class="btn primary sm" id="of-fahmy-read-btn" onclick="officeMarkFahmyRead()">تمام، شفت الفكرة (${esc(idea.day)})</button>
+            <button type="button" class="btn sm" onclick="document.getElementById('ovl').classList.remove('on')">إغلاق</button>
+          </div>
         </div>`;
       OFFICE_STATE.fahmy = { unread: data.unread ? 1 : 0, loadedOnce: true };
+      OFFICE_STATE.fahmyKit = { day: idea.day || '', spec: idea.image_spec || null };
+      OFFICE_STATE.fahmyImage = null; // never leave yesterday's creative downloadable
       officePrefillDsConfig();
+      // draw the ready-to-publish creative on canvas (real catalogue photo)
+      if (idea.image_spec) { try { officeRenderFahmyImage(idea.image_spec); } catch (_) { /* preview is best-effort */ } }
     } catch (err) {
       if (err && (err.status === 401 || err.staleSession)) return;
       modal.innerHTML = `
@@ -3381,6 +3474,166 @@
   window.officeCopyFahmyPost = async function (txt) {
     const final = String(txt || '').split('[رابط المتجر]').join(window.location.origin + '/store/');
     await window.officeCopyText(final);
+  };
+  // the AD copy goes through the same store-link replacement as the post
+  window.officeCopyFahmyAd = function (txt) {
+    return window.officeCopyFahmyPost(txt);
+  };
+
+  /* ---------- حزمة اليوم: رسم الصورة الجاهزة (canvas، من صورة موديل حقيقي) ----------
+     The repo has NO image-generation provider (and none is invented): the
+     creative is assembled in her browser from the real catalogue photo + the
+     MAVI palette + today's headline — 1080×1080 JPEG, ready to publish. */
+  function ofRoundRect(ctx, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+  function ofWrapText(ctx, text, maxWidth, maxLines) {
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (let i = 0; i < words.length; i++) {
+      const t = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(t).width <= maxWidth || !cur) { cur = t; continue; }
+      lines.push(cur);
+      cur = words[i];
+      if (lines.length >= maxLines) break;
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    if (lines.length > maxLines) lines.length = maxLines;
+    if (lines.length === maxLines) {
+      const all = words.join(' ');
+      if (all.length > lines.join(' ').length) {
+        let last = lines[maxLines - 1];
+        while (last.length > 4 && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+        lines[maxLines - 1] = last + '…';
+      }
+    }
+    return lines;
+  }
+  window.officeRenderFahmyImage = async function (spec) {
+    const imgEl = document.getElementById('of-fahmy-img');
+    if (!imgEl || !spec) return;
+    try {
+      if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) { /* fonts are best-effort */ } }
+      const W = 1080, H = 1080;
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext && cv.getContext('2d');
+      if (!ctx) return;
+      const KUFI = '"Noto Kufi Arabic", "Segoe UI", sans-serif';
+
+      // brand background (navy → deep navy) + thin gold frame
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, '#1d3560');
+      g.addColorStop(0.55, '#14264a');
+      g.addColorStop(1, '#0c1c3a');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#b08d57';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(30, 30, W - 60, H - 60);
+
+      // real catalogue photo panel (left side of the RTL layout)
+      const px = 66, py = 214, pw = 420, ph = 636;
+      let photo = null;
+      try {
+        photo = await new Promise((resolve) => {
+          const im = new Image();
+          im.crossOrigin = 'anonymous';
+          im.onload = () => resolve(im);
+          im.onerror = () => resolve(null);
+          im.src = String(spec.image_url || '/brand/og-cover.jpg');
+        });
+      } catch (_) { photo = null; }
+      if (photo && photo.width) {
+        ctx.save();
+        ofRoundRect(ctx, px, py, pw, ph, 26);
+        ctx.clip();
+        const scale = Math.max(pw / photo.width, ph / photo.height);
+        const dw = photo.width * scale, dh = photo.height * scale;
+        try { ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh); } catch (_) { /* draw is best-effort */ }
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#243a66';
+        ofRoundRect(ctx, px, py, pw, ph, 26);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(176,141,87,0.7)';
+      ctx.lineWidth = 3;
+      ofRoundRect(ctx, px, py, pw, ph, 26);
+      ctx.stroke();
+
+      // text column (right edge — RTL)
+      const tx = W - 72;
+      const textW = W - px - pw - 72 - 72;
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#d8c39a';
+      ctx.font = '800 46px ' + KUFI;
+      ctx.fillText('MAVI', tx, 138);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 50px ' + KUFI;
+      const headLines = ofWrapText(ctx, String(spec.headline || ''), textW, 5);
+      let y = 300;
+      headLines.forEach((ln) => { ctx.fillText(ln, tx, y); y += 72; });
+
+      y += 6;
+      ctx.fillStyle = '#b08d57';
+      ctx.fillRect(tx - 300, y, 300, 4);
+      y += 64;
+
+      ctx.fillStyle = '#ece5d6';
+      ctx.font = '600 33px ' + KUFI;
+      const subLines = ofWrapText(ctx, String(spec.subline || ''), textW, 4);
+      subLines.forEach((ln) => { ctx.fillText(ln, tx, y); y += 52; });
+
+      if (spec.product_name) {
+        y += 18;
+        ctx.fillStyle = 'rgba(176,141,87,0.22)';
+        ofRoundRect(ctx, tx - 360, y - 34, 360, 62, 31);
+        ctx.fill();
+        ctx.fillStyle = '#e6d3b0';
+        ctx.font = '700 30px ' + KUFI;
+        const chip = ofWrapText(ctx, '⭐ ' + String(spec.product_name), 330, 1)[0] || '';
+        ctx.fillText(chip, tx - 24, y + 4);
+      }
+
+      ctx.fillStyle = '#d8c39a';
+      ctx.font = '700 30px ' + KUFI;
+      ctx.fillText('تفصيل على المقاس · توصيل لكل مصر 🇪🇬', tx, H - 132);
+      ctx.fillStyle = 'rgba(236,229,214,0.75)';
+      ctx.font = '600 26px ' + KUFI;
+      ctx.fillText('#MAVI  #تفصيل_على_المقاس  #فساتين_مصر', tx, H - 84);
+
+      const dataUrl = cv.toDataURL('image/jpeg', 0.92);
+      imgEl.src = dataUrl;
+      imgEl.style.display = '';
+      OFFICE_STATE.fahmyImage = { dataUrl, day: spec.day || (OFFICE_STATE.fahmyKit && OFFICE_STATE.fahmyKit.day) || '' };
+    } catch (_) {
+      // never show a broken box — the rest of the kit stays fully usable
+      try { imgEl.style.display = 'none'; } catch (_) { /* best-effort */ }
+    }
+  };
+  window.officeDownloadFahmyImage = function () {
+    const st = OFFICE_STATE.fahmyImage;
+    if (!st || !st.dataUrl) { toast('الصورة لسه بترسم — ثانية وتبقى جاهزة'); return; }
+    try {
+      const a = document.createElement('a');
+      a.href = st.dataUrl;
+      a.download = 'MAVI-' + (st.day || 'post') + '.jpg';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('الصورة اتنزلت ✅ — انشريها بإيدك زي ما اتفقنا');
+    } catch (_) { toast('مقدرتنزليها تلقائيًا — اضغطي كليك يمين على الصورة واحفظيها'); }
   };
 
   window.officeCopyText = async function (txt) {

@@ -95,7 +95,8 @@ function buildFahmyFreeBody(brief, steer = null) {
   }
   const steerLabel = steer && typeof steer.label === 'string' ? steer.label.slice(0, 120) : '';
   const steerHint = steer && typeof steer.hint === 'string' ? steer.hint.slice(0, 300) : '';
-  const steerAvoid = steer && Array.isArray(steer.avoid) ? steer.avoid.filter(x => typeof x === 'string').slice(0, 4) : [];
+  const steerAvoid = steer && Array.isArray(steer.avoid) ? steer.avoid.filter(x => typeof x === 'string').slice(0, 7) : [];
+  const steerTopics = steer && Array.isArray(steer.topics) ? steer.topics.filter(x => typeof x === 'string').slice(0, 7) : [];
   const systemPrompt =
     'أنت فهمي، مدير تسويق محترف خبير لبراند MAVI لتفصيل الفساتين على المقاس — تفكر نيابة عن فريق تسويق كامل ' +
     '(باحث بيانات، مستشار سوق ومنافسين، خبير محتوى وقنوات، مخطط تنفيذ)، وبتجهز للمالكة فكرة واحدة كل يوم ' +
@@ -118,7 +119,12 @@ function buildFahmyFreeBody(brief, steer = null) {
     'measure (إزاي نعرف إن الفكرة نجحت — من علامة لتلات علامات بسيطة، حتى ٣٠٠ حرف)، ' +
     'post (بوست تسويقي جاهز للنشر على فيسبوك أو إنستجرام باسم MAVI يقدّم فكرة اليوم للعميلات — عربي جذاب مع إيموجي، من ١٥٠ إلى ٩٠٠ حرف، ' +
     'يذكر ما هو عام ومعلوم فقط: أسماء الموديلات والأسعار العامة ومدة التنفيذ — ممنوع أسماء عميلات أو أرقام مخترعة أو تفاصيل طلبات خاصة، ' +
-    'وهاشتاقات مثل #MAVI #تفصيل_على_المقاس، ولو محتاج رابط المتجر اكتبي [رابط المتجر] كنص ثابت).';
+    'وهاشتاقات مثل #MAVI #تفصيل_على_المقاس، ولو محتاج رابط المتجر اكتبي [رابط المتجر] كنص ثابت)، ' +
+    'وad (إعلان مدفوع كامل جاهز للاستخدام المباشر — object بمفاتيح: headline عنوان إعلاني عام حتى ١٠٠ حرف من غير أرقام الطلبات، ' +
+    'primary_text نص الإعلان من ١٠٠ إلى ٦٠٠ حرف (ممكن يعيد صياغة البوست بدون هاشتاقات)، audience وصف الجمهور المستهدف حتى ١٦٠ حرف، ' +
+    'placement مكان النشر حتى ٨٠ حرف، objective الهدف حتى ٨٠ حرف، cta نص زر الحث على الإجراء حتى ٤٠ حرف، ' +
+    'budget_egp رقم ميزانية يومية مقترحة بين ١٠ و٥٠٠٠، duration_days رقم مدة الحملة أيام بين ١ و٣٠، ' +
+    'tips مصفوفة من ٢ إلى ٣ نصائح تنفيذية قصيرة). كل نصوص الإعلان عامة وآمنة للنشر — ممنوع أي كود طلب أو اسم عميلة.';
   return {
     model: FREE_AGENT_MODEL,
     referrer: 'mavi-erp',
@@ -131,6 +137,7 @@ function buildFahmyFreeBody(brief, steer = null) {
           task: 'fahmy_daily_idea',
           data: brief,
           ...(steerLabel ? { angle: steerLabel, plan_hint: steerHint, avoid_recent_titles: steerAvoid } : {}),
+          ...(steerTopics.length ? { avoid_recent_topics: steerTopics } : {}),
           note: 'كل الأرقام في data حقيقية من قاعدة بيانات النظام لحظة الفحص — التحليل مبني عليها فقط',
         }),
       },
@@ -195,7 +202,10 @@ function parseFahmyFreeResponse(status, rawBuffer) {
     ? idea.measure.trim() : '';
   const post = typeof idea.post === 'string' && idea.post.trim().length >= 60 && idea.post.trim().length <= 1200
     ? idea.post.trim() : '';
-  return { title, body: bodyText, steps, analysis_ar: analysis, measure_ar: measure, post_ar: post, model_reported: 'pollinations:openai' };
+  // the ad is OPTIONAL at this layer: shape-only check here, full validation
+  // (normalizeAd) lives in office-fahmy so every engine is held to one standard
+  const ad = idea.ad && typeof idea.ad === 'object' && !Array.isArray(idea.ad) ? idea.ad : null;
+  return { title, body: bodyText, steps, analysis_ar: analysis, measure_ar: measure, post_ar: post, ad, model_reported: 'pollinations:openai' };
 }
 
 /* Gated keyless generation: explicit brief (+ injectable transport for tests).
