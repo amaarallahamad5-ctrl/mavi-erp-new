@@ -418,7 +418,29 @@ module.exports = function ({get, all}) {
   const title='سياسة التعديل والاسترجاع | MAVI - ضمان جودة التفصيل';
   const description='تعرفي على طريقة MAVI في التعامل مع مشكلات القطع المفصّلة، والإصلاح والاسترجاع والتواصل معنا.';
   const url=origin+'/store/returns';
-  const body=`<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / سياسة الإصلاح والاسترجاع</nav><div class="grid"><div><span class="eyebrow">MAVI · HERE FOR YOU</span><h1>معاكِ حتى بعد الاستلام</h1><p class="intro">كل قطعة من MAVI بتتعمل مخصوص ليكِ. لو واجهتك أي مشكلة، يهمنا نسمع منك ونساعدك.</p><div class="buttons"><a class="button" href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">تواصلي معانا على واتساب</a></div></div><div><div class="box"><h2>إبلاغنا بالمشكلة</h2><p>لو في مشكلة في القطعة، تواصلي معانا مباشرة بعد الاستلام على واتساب ووضّحي المشكلة وتفاصيل طلبك، عشان نراجعها معاكِ.</p></div><div class="box"><h2>لو المشكلة بسبب MAVI</h2><p>لو المشكلة نتيجة خطأ من البراند ويمكن إصلاحها، بنتحمّل تكاليف شحن القطعة وإصلاحها وإعادتها ليكِ بالكامل. ولو المشكلة لا يمكن إصلاحها، بنسترجع المبلغ فورًا للعميلة.</p></div><div class="box"><h2>لو المشكلة نتيجة اختيارات العميلة</h2><p>لو المشكلة نتيجة قرارات أو اختيارات العميلة، بنساعدها في الإصلاح، وتتحمل هي التكاليف.</p></div><div class="box"><h2>الاستبدال وحقوقك</h2><p>لأن كل قطعة تفصيل خاص، لا نقدم استبدالًا. لا تؤثر هذه السياسة على حقوقك المقررة بموجب القوانين الواجبة التطبيق.</p></div><div class="box" lang="en" dir="ltr"><h2>Repairs and refunds</h2><p>Please contact us promptly after delivery if there is a problem. If MAVI is responsible and the item can be repaired, we cover shipping, repair and return delivery. If the problem cannot be repaired, we refund the customer immediately. If the issue results from the customer's choices, we help with repairs at the customer's expense. Custom-made items are not exchanged. Your rights under applicable law remain unaffected.</p><a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Contact us on WhatsApp</a></div></div></div>`;
+  /* Owner 10.12 (screenshot): the old two-column layout left a large void
+     under the short intro and floated sparse boxes — now one journal-width
+     reading column with the same numbered-step visual language as the
+     guides. Text and JSON-LD stay verbatim (SEO contracts untouched). */
+  const policyCss=`<style>
+ .policy-head{max-width:760px;margin:26px auto 30px}
+ .policy-head .intro{font-size:16px;color:#42506b}
+ .policy-head .buttons{margin:22px 0 6px}
+ .policy-more{font-size:14px;color:#6d7686;margin:6px 0 0}
+ .policy-more a{color:#8a6a45;font-weight:700;text-decoration:none}
+ .policy-more a:hover{color:#a3815c;text-decoration:underline;text-underline-offset:3px}
+ .policy-steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:14px;counter-reset:pstep;max-width:760px;margin-inline:auto}
+ .policy-steps li{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;column-gap:14px;row-gap:3px;align-items:center;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px;padding:16px 18px;counter-increment:pstep;box-shadow:0 1px 2px rgba(23,41,75,.05)}
+ .policy-steps li::before{grid-row:1/3;content:counter(pstep,arabic-indic);width:44px;height:44px;border-radius:50%;background:#17294b;color:#fffdfa;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px}
+ .policy-steps li b{color:#17294b;font-size:16px}
+ .policy-steps li p{margin:0;font-size:15px;line-height:1.9;color:#333c47}
+ .policy-en{max-width:760px;margin:26px auto 0;background:#f9f4ec;border:1px solid #e8ded0;border-radius:14px;padding:20px 22px}
+ .policy-en h2{font-size:13px;letter-spacing:.14em;color:#8a6a45;font-weight:700;margin:0 0 10px;text-transform:none}
+ .policy-en p{margin:0 0 12px;font-size:14px;line-height:1.8;color:#333c47}
+ .policy-en a{color:#172c50;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+ @media(max-width:640px){.policy-head{margin-top:14px}.policy-steps li{grid-template-columns:36px 1fr;padding:13px 14px}.policy-steps li::before{width:36px;height:36px;font-size:16px}}
+ </style>`;
+  const body=policyCss+`<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here" aria-current="page">الإصلاح والاسترجاع</span></nav><div class="policy-head"><span class="eyebrow">MAVI · HERE FOR YOU</span><h1>معاكِ حتى بعد الاستلام</h1><p class="intro">كل قطعة من MAVI بتتعمل مخصوص ليكِ. لو واجهتك أي مشكلة، يهمنا نسمع منك ونساعدك.</p><div class="buttons"><a class="button" href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">تواصلي معانا على واتساب</a></div><p class="policy-more">وقبل المشكلة — نصائح حفظ الفستان في <a href="/store/blog/care-after-delivery">دليل العناية بعد الاستلام</a>.</p></div><ol class="policy-steps"><li><b>إبلاغنا بالمشكلة</b><p>لو في مشكلة في القطعة، تواصلي معانا مباشرة بعد الاستلام على واتساب ووضّحي المشكلة وتفاصيل طلبك، عشان نراجعها معاكِ.</p></li><li><b>لو المشكلة بسبب MAVI</b><p>لو المشكلة نتيجة خطأ من البراند ويمكن إصلاحها، بنتحمّل تكاليف شحن القطعة وإصلاحها وإعادتها ليكِ بالكامل. ولو المشكلة لا يمكن إصلاحها، بنسترجع المبلغ فورًا للعميلة.</p></li><li><b>لو المشكلة نتيجة اختيارات العميلة</b><p>لو المشكلة نتيجة قرارات أو اختيارات العميلة، بنساعدها في الإصلاح، وتتحمل هي التكاليف.</p></li><li><b>الاستبدال وحقوقك</b><p>لأن كل قطعة تفصيل خاص، لا نقدم استبدالًا. لا تؤثر هذه السياسة على حقوقك المقررة بموجب القوانين الواجبة التطبيق.</p></li></ol><div class="policy-en" lang="en" dir="ltr"><h2>REPAIRS AND REFUNDS</h2><p>Please contact us promptly after delivery if there is a problem. If MAVI is responsible and the item can be repaired, we cover shipping, repair and return delivery. If the problem cannot be repaired, we refund the customer immediately. If the issue results from the customer's choices, we help with repairs at the customer's expense. Custom-made items are not exchanged. Your rights under applicable law remain unaffected.</p><a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Contact us on WhatsApp</a></div>`;
   const structured={'@context':'https://schema.org','@graph':[
    {'@type':'WebPage','@id':url+'#webpage',url,name:title,description,inLanguage:['ar','en']},
    {'@type':'MerchantReturnPolicy','@id':url+'#policy',name:'سياسة الإصلاح والاسترجاع — MAVI',applicableCountry:'EG',returnPolicyCategory:'https://schema.org/MerchantReturnFiniteReturnWindow',merchantReturnDays:14,returnMethod:'https://schema.org/ReturnByMail',returnFees:'https://schema.org/FreeReturn',customerRemorseReturnFees:'https://schema.org/ReturnShippingFees',url},
@@ -429,7 +451,7 @@ module.exports = function ({get, all}) {
    ]},
    {'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:'الإصلاح والاسترجاع',item:url}]}
   ]};
-  res.set('Cache-Control','public, max-age=300').send(page({title,description,url,body,structured}));
+  res.set('Cache-Control','public, max-age=300').send(page({title,description,url,body,structured,extraHead:blogHead}));
  });
  r.get('/store/custom-design',(req,res)=>{
   const title='تصميم وتفصيل فستان خاص على مقاسك | MAVI مصر';const description='عندك فكرة لفستان؟ شاركينا صورة تصميمك وتفاصيل اللون والخامة والمقاسات، وفريق MAVI يتواصل معك لتأكيد الطلب.';
