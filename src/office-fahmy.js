@@ -917,6 +917,12 @@ function rowToIdea(row) {
     if (rawSpec && typeof rawSpec === 'object' && Number.isInteger(rawSpec.layout)) image_spec = normalizeImageSpec(rawSpec);
   } catch (_) { image_spec = null; }
   if (!image_spec) image_spec = buildImageSpecForIdea(row);
+  /* the photo URL is a pure function of the day's file on disk — always
+     re-version it on read, so the CDN never keeps serving a stale
+     (pre-Qwen-upgrade) photo under the old URL */
+  if (image_spec && typeof image_spec.image_url === 'string' && image_spec.image_url.startsWith(CREATIVE_PREFIX)) {
+    image_spec.image_url = creativeImageUrl(row.day);
+  }
   return {
     id: row.id,
     day: row.day,

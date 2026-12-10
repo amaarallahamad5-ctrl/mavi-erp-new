@@ -49,8 +49,24 @@ const QWEN_MODEL_DEFAULT = 'qwen-image-2.1-turbo'; // 11s per photo in probe
 const IMAGE_MODEL_RE = /^qwen[a-z0-9._-]{0,40}$/;
 const QWEN_IMAGE_CAP = 1000; // runaway guard, provider trial stops much earlier
 
+/* cache-busting version: the CDN/browser may hold the photo for a day (it
+   did — Cloudflare served the legacy photo with Age: 11319 after the Qwen
+   deploy), and the day's photo CHANGES when the legacy file is upgraded to
+   Qwen. The version rides on the file's own mtime+size, so the URL changes
+   the moment the bytes change and an old edge copy is never served. */
+function creativeImageVersion(day) {
+  for (const provider of ['qwen', 'pollinations']) {
+    try {
+      const st = fs.statSync(cacheFileFor(day, provider));
+      if (st.size >= MIN_BYTES) return (provider === 'qwen' ? 'q' : 'f') + st.mtimeMs.toString(36) + '-' + st.size.toString(36);
+    } catch (_) { /* not generated yet */ }
+  }
+  return '';
+}
+
 function creativeImageUrl(day) {
-  return CREATIVE_PREFIX + day + '.jpg';
+  const v = creativeImageVersion(day);
+  return CREATIVE_PREFIX + day + '.jpg' + (v ? '?v=' + v : '');
 }
 
 /* English scene per kit angle (the family behind the day's idea). English on
