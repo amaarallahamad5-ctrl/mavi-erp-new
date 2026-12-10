@@ -44,10 +44,10 @@ module.exports = function ({get, all}) {
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const productPath=id=>'/store/product/'+encodeURIComponent(id);
  const style=`*{box-sizing:border-box}body{margin:0;background:#f7f3ed;color:#17294b;font-family:Tahoma,Arial,sans-serif;line-height:1.8}a{color:inherit}header{border-bottom:1px solid #e5d9ca;background:#fffdf9}header .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 0}.brand{font:30px Georgia,serif;text-decoration:none;letter-spacing:.08em}.brand small{display:block;font:9px Georgia;color:#a88962;letter-spacing:.16em}.wrap{width:min(1100px,92%);margin:auto}.back{font-size:14px}main{padding:42px 0 70px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:42px;align-items:start}.photo{background:#fffdfa;border:1px solid #e8ded0;border-radius:8px;padding:16px;text-align:center}.photo img{width:100%;height:min(72vh,680px);object-fit:contain}.eyebrow{color:#a3815c;font-size:12px;letter-spacing:.12em}h1{font-size:clamp(30px,5vw,46px);line-height:1.3;margin:12px 0 20px}.intro{color:#59616a}.price{font-weight:bold;font-size:27px}.box{background:#fffdfa;border:1px solid #e8ded0;padding:22px;margin:18px 0;border-radius:6px}.box h2{font-size:18px;margin:0 0 8px}.video-box{margin-top:16px;border:1px solid #e5d9ca;border-radius:10px;overflow:hidden;background:#121E48}.video-box video{display:block;width:100%;aspect-ratio:16/9;background:#121E48}.video-cap{padding:10px 14px;background:#fffdfa;font-size:12.5px;color:#59616a;border-top:1px solid #e8ded0}.buttons{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0}.button{background:#172c50;color:white;padding:12px 24px;border-radius:5px;text-decoration:none;font-weight:bold}.button.alt{background:transparent;color:#172c50;border:1px solid #172c50}footer{border-top:1px solid #e3d8ca;padding:25px 0;color:#6d6c6b;font-size:13px}@media(max-width:700px){.grid{grid-template-columns:1fr;gap:22px}.photo img{height:470px}main{padding-top:26px}}`;
- function page({title,description,url,image,ogType='website',structured,body,noindex=false}){
+ function page({title,description,url,image,ogType='website',structured,body,noindex=false,extraHead=''}){
   const img=image||defaultOg;
   const isDefaultOg=img===defaultOg;
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${noindex?'<meta name="robots" content="noindex,nofollow">':`<link rel="canonical" href="${esc(url)}"><meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">`}<link rel="icon" type="image/jpeg" href="/brand/logo.jpg"><link rel="alternate" type="text/plain" title="llms.txt — MAVI brand summary" href="/llms.txt"><link rel="alternate" type="text/plain" title="llms-full.txt — MAVI full catalogue" href="/llms-full.txt"><link rel="sitemap" href="/sitemap.xml" type="application/xml"><meta property="og:type" content="${esc(ogType)}"><meta property="og:locale" content="ar_EG"><meta property="og:site_name" content="MAVI"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(img)}">${isDefaultOg?'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">':''}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(description)}"><meta name="twitter:image" content="${esc(img)}"><style>${style}.gallery-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.gallery-extra img{width:100%;height:300px;object-fit:contain;background:#fffdfa;border:1px solid #e8ded0;border-radius:5px}.related{border-top:1px solid #e3d8ca;margin-top:48px;padding-top:26px}.related h2{font-size:25px}.related-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.related-card{text-decoration:none;background:#fffdfa;border:1px solid #e8ded0;padding:12px;display:block}.related-card img{height:250px;width:100%;object-fit:contain}.related-card strong{display:block;margin:8px 0}.details-list{padding-inline-start:20px}.details-list li{margin:8px 0}@media(max-width:700px){.gallery-extra img{height:200px}.related-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.related-card img{height:180px}}</style>${structured?`<script type="application/ld+json">${JSON.stringify(structured).replace(/</g,"\\u003c")}</script>`:""}</head><body><header><div class="wrap"><a class="brand" href="/store/">MAVI<small>TAILOR YOUR DESIGN</small></a><a class="back" href="/store/">← العودة للمتجر</a></div></header><main class="wrap">${body}</main><footer><div class="wrap">MAVI · Tailor Your Design &nbsp; | &nbsp; <a href="/store/custom-design">التصميم الخاص</a> &nbsp; | &nbsp; <a href="/store/returns">الإصلاح والاسترجاع</a> &nbsp; | &nbsp; <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">تواصلي معنا</a></div></footer><script src="/store/analytics-consent.js" defer></script></body></html>`;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${noindex?'<meta name="robots" content="noindex,nofollow">':`<link rel="canonical" href="${esc(url)}"><meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">`}<link rel="icon" type="image/jpeg" href="/brand/logo.jpg"><link rel="alternate" type="text/plain" title="llms.txt — MAVI brand summary" href="/llms.txt"><link rel="alternate" type="text/plain" title="llms-full.txt — MAVI full catalogue" href="/llms-full.txt"><link rel="sitemap" href="/sitemap.xml" type="application/xml"><meta property="og:type" content="${esc(ogType)}"><meta property="og:locale" content="ar_EG"><meta property="og:site_name" content="MAVI"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(img)}">${isDefaultOg?'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">':''}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(description)}"><meta name="twitter:image" content="${esc(img)}">${extraHead}<style>${style}.gallery-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.gallery-extra img{width:100%;height:300px;object-fit:contain;background:#fffdfa;border:1px solid #e8ded0;border-radius:5px}.related{border-top:1px solid #e3d8ca;margin-top:48px;padding-top:26px}.related h2{font-size:25px}.related-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.related-card{text-decoration:none;background:#fffdfa;border:1px solid #e8ded0;padding:12px;display:block}.related-card img{height:250px;width:100%;object-fit:contain}.related-card strong{display:block;margin:8px 0}.details-list{padding-inline-start:20px}.details-list li{margin:8px 0}@media(max-width:700px){.gallery-extra img{height:200px}.related-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.related-card img{height:180px}}</style>${structured?`<script type="application/ld+json">${JSON.stringify(structured).replace(/</g,"\\u003c")}</script>`:""}</head><body><header><div class="wrap"><a class="brand" href="/store/">MAVI<small>TAILOR YOUR DESIGN</small></a><a class="back" href="/store/">← العودة للمتجر</a></div></header><main class="wrap">${body}</main><footer><div class="wrap">MAVI · Tailor Your Design &nbsp; | &nbsp; <a href="/store/custom-design">التصميم الخاص</a> &nbsp; | &nbsp; <a href="/store/returns">الإصلاح والاسترجاع</a> &nbsp; | &nbsp; <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">تواصلي معنا</a></div></footer><script src="/store/analytics-consent.js" defer></script></body></html>`;
  }
  /* ---- GEO / SEO helpers -------------------------------------------------
    The storefront is one static HTML file with a hand-written JSON-LD graph.
@@ -454,20 +454,90 @@ module.exports = function ({get, all}) {
    try { return new Intl.DateTimeFormat('ar-EG', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(String(iso) + 'T00:00:00+02:00')); }
    catch (_) { return String(iso); }
  };
- const blogCss = `<style>.blog-list{display:grid;gap:18px}.blog-card{display:block;background:#fffdfa;border:1px solid #e8ded0;border-radius:6px;padding:20px 22px;text-decoration:none}.blog-card:hover{border-color:#c9a97a}.blog-card h2{font-size:22px;margin:6px 0 8px;color:#17294b}.blog-card p{margin:0;color:#59616a;font-size:14.5px}.blog-meta{color:#a3815c;font-size:12.5px;letter-spacing:.05em}.article{max-width:780px;margin:auto}.article h1{font-size:clamp(28px,4.4vw,40px)}.article h2{font-size:23px;margin:34px 0 10px;color:#17294b}.article p,.article li{font-size:16.5px;color:#333c47}.article ul{padding-inline-start:22px}.article li{margin:7px 0}.article a{color:#172c50;font-weight:700}.faq-a{color:#59616a}.blog-cta{margin-top:34px}</style>`;
+ /* Brand type: Noto Kufi Arabic, self-hosted like the storefront (same
+    ?v=nka1 css, same unicode-range subsets, same-origin so the CSP's
+    font-src fallback to default-src 'self' keeps working). */
+ const blogHead = `<link rel="preload" href="/assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1">`;
+ /* MAVI Journal design system — palette matches the storefront
+    (#17294b navy / #a3815c gold / #fffdfa cream on #f7f3ed). This block is
+    emitted inside <body> AFTER the shared <head> style, so equal-specificity
+    rules here (header/footer/.box/.related) win the cascade for journal
+    pages without touching the product pages. */
+ const blogCss = `<style>
+ body{font-family:'Noto Kufi Arabic','Segoe UI',Tahoma,Arial,sans-serif}
+ header{background:#fffdfa;border-bottom:1px solid #e8ded0}
+ .brand{font-family:'Noto Kufi Arabic',Georgia,serif;font-weight:800;font-size:26px;letter-spacing:.1em}
+ .brand small{font-size:8.5px;color:#a3815c;letter-spacing:.22em;font-weight:600}
+ .back{font-size:13.5px;font-weight:600;color:#42506b;text-decoration:none;border:1px solid #e8ded0;background:#fffdfa;border-radius:999px;padding:9px 18px;transition:border-color .2s,color .2s}
+ .back:hover{border-color:#c9a97a;color:#17294b}
+ .crumb{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13.5px;color:#6d7686;margin:24px 0 4px}
+ .crumb a{color:#8a6a45;text-decoration:none;font-weight:600}
+ .crumb a:hover{color:#a3815c;text-decoration:underline;text-underline-offset:3px}
+ .crumb .sep{color:#cbb79c}
+ .crumb .here{color:#17294b;font-weight:600}
+ .blog-hero{position:relative;overflow:hidden;background:linear-gradient(155deg,#17294b 0%,#1e3766 62%,#25437c 100%);color:#fffdfa;border-radius:16px;padding:clamp(30px,5vw,56px);margin:20px 0 34px}
+ .blog-hero::before{content:'';position:absolute;inset-inline-end:-60px;top:-90px;width:240px;height:240px;border-radius:50%;border:1px solid rgba(217,185,140,.25)}
+ .blog-hero::after{content:'';position:absolute;inset-inline-start:-90px;bottom:-120px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(163,129,92,.35),rgba(163,129,92,0) 70%)}
+ .blog-hero .eyebrow{color:#d9b98c;font-size:12.5px;letter-spacing:.22em;font-weight:600}
+ .blog-hero h1{color:#fffdfa;font-size:clamp(29px,4.4vw,42px);font-weight:800;line-height:1.5;margin:12px 0 14px;max-width:640px}
+ .blog-hero .intro{color:#c9d4e6;font-size:16.5px;max-width:640px;margin:0}
+ .blog-list{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:8px}
+ .blog-card{display:flex;flex-direction:column;gap:12px;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px;padding:24px;text-decoration:none;box-shadow:0 1px 2px rgba(23,41,75,.05);transition:transform .22s,box-shadow .22s,border-color .22s}
+ .blog-card:hover{transform:translateY(-3px);border-color:#c9a97a;box-shadow:0 14px 28px -14px rgba(23,41,75,.28)}
+ .blog-meta{display:inline-flex;width:fit-content;background:rgba(163,129,92,.13);color:#8a6a45;border-radius:999px;padding:5px 14px;font-size:12px;font-weight:700;letter-spacing:.04em}
+ .blog-card h2{font-size:19px;line-height:1.6;color:#17294b;margin:0;font-weight:700}
+ .blog-card p{margin:0;color:#59616a;font-size:14px;line-height:1.8}
+ .blog-foot{margin-top:auto;padding-top:12px;border-top:1px dashed #e8ded0;color:#8a919d;font-size:12.5px}
+ .blog-card.featured{grid-column:1/-1;background:linear-gradient(150deg,#fffdfa,#f9efe1);border-color:#dfc49c;padding:30px clamp(24px,4vw,40px)}
+ .blog-card.featured h2{font-size:clamp(21px,2.6vw,26px)}
+ .article{max-width:760px;margin:auto}
+ .article h1{font-size:clamp(28px,4.2vw,40px);font-weight:800;line-height:1.55;margin:14px 0 16px}
+ .article .intro{font-size:17.5px;color:#42506b;line-height:1.95;margin:0 0 10px}
+ .article .publine{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 8px}
+ .article .publine .blog-meta{background:rgba(23,41,75,.06);color:#42506b;font-weight:600}
+ .article h2{font-size:22.5px;font-weight:700;color:#17294b;line-height:1.65;margin:40px 0 14px;padding-inline-start:14px;border-inline-start:3px solid #a3815c}
+ .article p,.article li{font-size:16px;line-height:1.95;color:#333c47}
+ .article b{color:#17294b}
+ .article ul{padding-inline-start:22px;margin:14px 0}
+ .article li{margin:9px 0}
+ .article li::marker{color:#a3815c}
+ .article a{color:#172c50;font-weight:700;text-decoration:underline;text-decoration-color:rgba(163,129,92,.55);text-decoration-thickness:2px;text-underline-offset:3px}
+ .article a:hover{color:#a3815c;text-decoration-color:#a3815c}
+ .box{background:#fffdfa;border:1px solid #e8ded0;border-radius:16px;padding:clamp(20px,3vw,30px);margin:30px 0;box-shadow:0 1px 2px rgba(23,41,75,.05)}
+ .box h2{font-size:20px}
+ .box p{margin:12px 0}
+ .faq-a{color:#59616a}
+ .box.blog-cta{background:linear-gradient(150deg,#17294b,#25437c);border-color:#25437c;color:#dbe4f3;margin-top:44px}
+ .box.blog-cta h2{color:#fffdfa}
+ .box.blog-cta p{color:#c9d4e6}
+ .box.blog-cta a{color:#d9b98c;text-decoration-color:rgba(217,185,140,.5)}
+ .box.blog-cta a:hover{color:#fffdfa}
+ .related{border-top:1px solid #e3d8ca;margin-top:54px;padding-top:34px}
+ .related h2{font-size:24px;color:#17294b;margin:0 0 18px}
+ .related-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+ .related-card{display:block;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px;padding:22px;text-decoration:none;color:#17294b;font-size:15.5px;line-height:1.7;font-weight:700;transition:transform .22s,box-shadow .22s,border-color .22s}
+ .related-card:hover{transform:translateY(-3px);border-color:#c9a97a;box-shadow:0 14px 28px -14px rgba(23,41,75,.28)}
+ footer{background:#17294b;border-top:none;color:#c9d4e6;margin-top:64px;padding:30px 0;font-size:13px}
+ footer a{color:#fffdfa;text-decoration:none;font-weight:600}
+ footer a:hover{color:#d9b98c}
+ .blog-404{max-width:760px;margin:40px auto 70px}
+ @media (prefers-reduced-motion:reduce){.blog-card,.related-card,.back{transition:none}}
+ @media(max-width:900px){.blog-list{grid-template-columns:repeat(2,1fr)}.related-grid{grid-template-columns:repeat(2,1fr)}}
+ @media(max-width:640px){.blog-list{grid-template-columns:1fr}.related-grid{grid-template-columns:1fr}.blog-hero{padding:26px 22px;margin:12px 0 26px;border-radius:13px}.crumb{margin-top:14px}main{padding-top:20px}}
+ </style>`;
  r.get('/store/blog', (req, res, next) => {
    try {
      const cached = routerCache('blog_index', 30000, () => {
        const url = origin + '/store/blog';
-       const cards = BLOG_POSTS.map((p) => `<a class="blog-card" href="/store/blog/${encodeURIComponent(p.slug)}"><span class="blog-meta">${esc(p.category)} · ${esc(fmtDate(p.date))}</span><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p></a>`).join('');
-       const body = blogCss + `<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / المدونة</nav><div class="article"><span class="eyebrow">MAVI JOURNAL</span><h1>دليل التفصيل والقماش والمقاسات</h1><p class="intro">مقالات عملية من ورشة MAVI: المقاسات، الخامات، خطوات الطلب، والعناية بالفستان — مكتوبة عشان تلاقي إجابتك وتفهمي كل خطوة قبل ما تطلبي.</p><div class="blog-list">${cards}</div></div>`;
+       const cards = BLOG_POSTS.map((p, i) => `<a class="blog-card${i === 0 ? ' featured' : ''}" href="/store/blog/${encodeURIComponent(p.slug)}"><span class="blog-meta">${esc(p.category)}</span><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p><span class="blog-foot">${esc(fmtDate(p.date))}</span></a>`).join('');
+       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here" aria-current="page">المدونة</span></nav><section class="blog-hero"><span class="eyebrow">MAVI JOURNAL</span><h1>دليل التفصيل والقماش والمقاسات</h1><p class="intro">مقالات عملية من ورشة MAVI: المقاسات، الخامات، خطوات الطلب، والعناية بالفستان — مكتوبة عشان تلاقي إجابتك وتفهمي كل خطوة قبل ما تطلبي.</p></section><div class="blog-list">${cards}</div>`;
        const structured = { '@context': 'https://schema.org', '@graph': [
          { '@type': 'Blog', '@id': url + '#blog', name: 'MAVI — دليل التفصيل والقماش والمقاسات', url, description: 'مقالات MAVI عن تفصيل الفساتين على المقاس، المقاسات، الخامات، والعناية بالفستان.', inLanguage: 'ar', publisher: { '@id': origin + '/store/#store' } },
          { '@type': 'ItemList', '@id': url + '#items', name: 'مقالات مدونة MAVI', itemListElement: BLOG_POSTS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.title, url: blogUrl(p.slug) })) },
          { '@type': 'WebPage', '@id': url + '#webpage', url, name: 'مدونة MAVI', inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' } },
          { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'المتجر', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'المدونة', item: url } ] },
        ] };
-       return page({ title: 'مدونة MAVI — دليل التفصيل والقماش والمقاسات', description: 'مقالات عملية عن تفصيل الفساتين على المقاس، المقاسات، أنواع القماش، والعناية بالفستان — من ورشة MAVI.', url, image: defaultOg, body, structured });
+       return page({ title: 'مدونة MAVI — دليل التفصيل والقماش والمقاسات', description: 'مقالات عملية عن تفصيل الفساتين على المقاس، المقاسات، أنواع القماش، والعناية بالفستان — من ورشة MAVI.', url, image: defaultOg, body, structured, extraHead: blogHead });
      });
      res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
@@ -480,23 +550,23 @@ module.exports = function ({get, all}) {
      const post = /^[a-z0-9-]{1,60}$/.test(slug) ? BLOG_POSTS.find((p) => p.slug === slug) : null;
      if (!post) {
        const missUrl = origin + '/store/blog/' + encodeURIComponent(slug);
-       const missBody = `<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / <a href="/store/blog">المدونة</a> / غير متاح</nav><div class="box" style="max-width:760px;margin:40px auto 70px"><span class="eyebrow">404 · NOT FOUND</span><h1>المقال ده غير متاح</h1><p class="intro">تفضّلي <a href="/store/blog">المدونة</a> — كل مقالات التفصيل والقماش والمقاسات هناك.</p></div>`;
+       const missBody = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here">غير متاح</span></nav><div class="box blog-404"><span class="eyebrow">404 · NOT FOUND</span><h1>المقال ده غير متاح</h1><p class="intro">تفضّلي <a href="/store/blog">المدونة</a> — كل مقالات التفصيل والقماش والمقاسات هناك.</p></div>`;
        res.status(404);
-       return res.send(page({ title: 'المقال غير متاح | MAVI', description: 'هذا المقال غير متاح حاليًا في مدونة MAVI.', url: missUrl, image: defaultOg, body: missBody, noindex: true }));
+       return res.send(page({ title: 'المقال غير متاح | MAVI', description: 'هذا المقال غير متاح حاليًا في مدونة MAVI.', url: missUrl, image: defaultOg, body: missBody, noindex: true, extraHead: blogHead }));
      }
      const cached = routerCache('blog:' + post.slug, 30000, () => {
        const url = blogUrl(post.slug);
        const faqHtml = post.faq && post.faq.length ? `<div class="box"><h2>أسئلة سريعة</h2>${post.faq.map((f) => `<p><b>${esc(f.q)}</b><br><span class="faq-a">${esc(f.a)}</span></p>`).join('')}</div>` : '';
        const others = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3)
          .map((p) => `<a class="related-card" href="/store/blog/${encodeURIComponent(p.slug)}"><strong>${esc(p.title)}</strong></a>`).join('');
-       const body = blogCss + `<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / <a href="/store/blog">المدونة</a> / ${esc(post.title)}</nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><p class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</p>${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">${esc(post.title)}</span></nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><div class="publine"><span class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</span></div>${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
        const graph = [
          { '@type': 'BlogPosting', '@id': url + '#post', mainEntityOfPage: url, headline: post.title, description: post.description, datePublished: post.date, dateModified: post.date, inLanguage: 'ar', articleSection: post.category, image: [defaultOg], author: { '@type': 'Organization', name: 'MAVI', url: origin + '/store/' }, publisher: { '@id': origin + '/store/#store' } },
          { '@type': 'WebPage', '@id': url + '#webpage', url, name: post.title, description: post.description, inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' }, breadcrumb: { '@id': url + '#breadcrumb' } },
          { '@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'المتجر', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'المدونة', item: origin + '/store/blog' }, { '@type': 'ListItem', position: 3, name: post.title, item: url } ] },
        ];
        if (post.faq && post.faq.length) graph.push({ '@type': 'FAQPage', '@id': url + '#faq', mainEntity: post.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
-       return page({ title: post.title + ' | MAVI', description: post.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph } });
+       return page({ title: post.title + ' | MAVI', description: post.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph }, extraHead: blogHead });
      });
      res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
