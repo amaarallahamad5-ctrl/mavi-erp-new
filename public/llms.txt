@@ -15,6 +15,7 @@
 - [Repairs & Refunds Policy](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/returns): Clear Arabic and English policy explaining craftsmanship guarantees, repairs, and refunds.
 - [Dynamic Product Pages](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/product/): Dedicated indexable URLs for every active made-to-measure style listed in the XML Sitemap.
 - [Journal — tailoring, fabric & care guides](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/blog): Arabic editorial guides answering real searches (taking measurements at home, fabric types, ready-made vs custom, garment care, ordering timeline).
+- [Journal (English)](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/en/store/blog): The same guides in English at their own URLs (hreflang-paired with the Arabic originals) — made-to-measure, measuring at home, fabrics, care, ordering.
 - [XML Sitemap](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/sitemap.xml): Live database-backed sitemap of all active storefront styles and public pages.
 
 ## Measurements & Ordering Process

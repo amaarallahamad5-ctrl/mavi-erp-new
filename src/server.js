@@ -35,10 +35,10 @@ require('./office-scheduler').startOfficeScheduler(); // الشركة التسو
 const indexNow = require('./indexnow').create({
   listUrls: () => {
     const origin = require('./public-origin').getOrigin();
-    const urls = ['/store/', '/store/custom-design', '/store/returns', '/store/blog', '/sitemap.xml'];
+    const urls = ['/store/', '/store/custom-design', '/store/returns', '/store/blog', '/en/store/blog', '/sitemap.xml'];
     try {
       const { POSTS: blogPosts } = require('./store-blog-content');
-      for (const p of blogPosts) urls.push('/store/blog/' + encodeURIComponent(p.slug));
+      for (const p of blogPosts) { urls.push('/store/blog/' + encodeURIComponent(p.slug)); urls.push('/en/store/blog/' + encodeURIComponent(p.slug)); }
     } catch (err) { console.error('[indexnow] blog list failed:', err && err.message); }
     try {
       for (const row of all("SELECT id FROM styles WHERE active=1 AND type='made'")) {

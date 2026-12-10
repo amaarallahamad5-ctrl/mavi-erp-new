@@ -15,7 +15,8 @@ module.exports = function ({get, all}) {
     canonical home and is exempt. Query strings survive the redirect. */
  r.use((req,res,next)=>{
   const p=req.path;
-  if(p.startsWith('/store/')&&p.endsWith('/')&&p!=='/store/'){
+  const base=p.startsWith('/en/store/')?'/en/store/':(p.startsWith('/store/')?'/store/':null);
+  if(base&&p.endsWith('/')&&p!==base.slice(0,-1)+'/'){
    const qs=req.originalUrl.includes('?')?req.originalUrl.slice(req.originalUrl.indexOf('?')):'';
    return res.redirect(301,p.slice(0,-1)+qs);
   }
@@ -44,10 +45,14 @@ module.exports = function ({get, all}) {
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const productPath=id=>'/store/product/'+encodeURIComponent(id);
  const style=`*{box-sizing:border-box}body{margin:0;background:#f7f3ed;color:#17294b;font-family:Tahoma,Arial,sans-serif;line-height:1.8}a{color:inherit}header{border-bottom:1px solid #e5d9ca;background:#fffdf9}header .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 0}.brand{font:30px Georgia,serif;text-decoration:none;letter-spacing:.08em}.brand small{display:block;font:9px Georgia;color:#a88962;letter-spacing:.16em}.wrap{width:min(1100px,92%);margin:auto}.back{font-size:14px}main{padding:42px 0 70px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:42px;align-items:start}.photo{background:#fffdfa;border:1px solid #e8ded0;border-radius:8px;padding:16px;text-align:center}.photo img{width:100%;height:min(72vh,680px);object-fit:contain}.eyebrow{color:#a3815c;font-size:12px;letter-spacing:.12em}h1{font-size:clamp(30px,5vw,46px);line-height:1.3;margin:12px 0 20px}.intro{color:#59616a}.price{font-weight:bold;font-size:27px}.box{background:#fffdfa;border:1px solid #e8ded0;padding:22px;margin:18px 0;border-radius:6px}.box h2{font-size:18px;margin:0 0 8px}.video-box{margin-top:16px;border:1px solid #e5d9ca;border-radius:10px;overflow:hidden;background:#121E48}.video-box video{display:block;width:100%;aspect-ratio:16/9;background:#121E48}.video-cap{padding:10px 14px;background:#fffdfa;font-size:12.5px;color:#59616a;border-top:1px solid #e8ded0}.buttons{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0}.button{background:#172c50;color:white;padding:12px 24px;border-radius:5px;text-decoration:none;font-weight:bold}.button.alt{background:transparent;color:#172c50;border:1px solid #172c50}footer{border-top:1px solid #e3d8ca;padding:25px 0;color:#6d6c6b;font-size:13px}@media(max-width:700px){.grid{grid-template-columns:1fr;gap:22px}.photo img{height:470px}main{padding-top:26px}}`;
- function page({title,description,url,image,ogType='website',structured,body,noindex=false,extraHead=''}){
+ function page({title,description,url,image,ogType='website',structured,body,noindex=false,extraHead='',langDir='ar',hreflangs=null}){
+  const isEn=langDir==='en';
+  const htmlOpen=isEn?'<html lang="en" dir="ltr">':'<html lang="ar" dir="rtl">';
+  const ogLocale=isEn?'en_US':'ar_EG';
+  const hf=isEn||hreflangs?(()=>{const pairs=hreflangs||[['ar-EG',origin+'/store/blog'],['en',origin+'/en/store/blog'],['x-default',origin+'/store/blog']];return pairs.map(([l,h])=>`<link rel="alternate" hreflang="${l}" href="${esc(h)}">`).join('');})():'';
   const img=image||defaultOg;
   const isDefaultOg=img===defaultOg;
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${noindex?'<meta name="robots" content="noindex,nofollow">':`<link rel="canonical" href="${esc(url)}"><meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">`}<link rel="icon" type="image/jpeg" href="/brand/logo.jpg"><link rel="alternate" type="text/plain" title="llms.txt — MAVI brand summary" href="/llms.txt"><link rel="alternate" type="text/plain" title="llms-full.txt — MAVI full catalogue" href="/llms-full.txt"><link rel="sitemap" href="/sitemap.xml" type="application/xml"><meta property="og:type" content="${esc(ogType)}"><meta property="og:locale" content="ar_EG"><meta property="og:site_name" content="MAVI"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(img)}">${isDefaultOg?'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">':''}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(description)}"><meta name="twitter:image" content="${esc(img)}">${extraHead}<style>${style}.gallery-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.gallery-extra img{width:100%;height:300px;object-fit:contain;background:#fffdfa;border:1px solid #e8ded0;border-radius:5px}.related{border-top:1px solid #e3d8ca;margin-top:48px;padding-top:26px}.related h2{font-size:25px}.related-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.related-card{text-decoration:none;background:#fffdfa;border:1px solid #e8ded0;padding:12px;display:block}.related-card img{height:250px;width:100%;object-fit:contain}.related-card strong{display:block;margin:8px 0}.details-list{padding-inline-start:20px}.details-list li{margin:8px 0}@media(max-width:700px){.gallery-extra img{height:200px}.related-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.related-card img{height:180px}}</style>${structured?`<script type="application/ld+json">${JSON.stringify(structured).replace(/</g,"\\u003c")}</script>`:""}</head><body><header><div class="wrap"><a class="brand" href="/store/">MAVI<small>TAILOR YOUR DESIGN</small></a><a class="back" href="/store/">← العودة للمتجر</a></div></header><main class="wrap">${body}</main><footer><div class="wrap">MAVI · Tailor Your Design &nbsp; | &nbsp; <a href="/store/custom-design">التصميم الخاص</a> &nbsp; | &nbsp; <a href="/store/returns">الإصلاح والاسترجاع</a> &nbsp; | &nbsp; <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">تواصلي معنا</a></div></footer><script src="/store/analytics-consent.js" defer></script></body></html>`;
+  return `<!doctype html>${htmlOpen}<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="${esc(description)}">${noindex?'<meta name="robots" content="noindex,nofollow">':`<link rel="canonical" href="${esc(url)}"><meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">`}${hf}<link rel="icon" type="image/jpeg" href="/brand/logo.jpg"><link rel="alternate" type="text/plain" title="llms.txt — MAVI brand summary" href="/llms.txt"><link rel="alternate" type="text/plain" title="llms-full.txt — MAVI full catalogue" href="/llms-full.txt"><link rel="sitemap" href="/sitemap.xml" type="application/xml"><meta property="og:type" content="${esc(ogType)}"><meta property="og:locale" content="${ogLocale}"><meta property="og:site_name" content="MAVI"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}"><meta property="og:image" content="${esc(img)}">${isDefaultOg?'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">':''}<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(description)}"><meta name="twitter:image" content="${esc(img)}">${extraHead}<style>${style}.gallery-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.gallery-extra img{width:100%;height:300px;object-fit:contain;background:#fffdfa;border:1px solid #e8ded0;border-radius:5px}.related{border-top:1px solid #e3d8ca;margin-top:48px;padding-top:26px}.related h2{font-size:25px}.related-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.related-card{text-decoration:none;background:#fffdfa;border:1px solid #e8ded0;padding:12px;display:block}.related-card img{height:250px;width:100%;object-fit:contain}.related-card strong{display:block;margin:8px 0}.details-list{padding-inline-start:20px}.details-list li{margin:8px 0}@media(max-width:700px){.gallery-extra img{height:200px}.related-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.related-card img{height:180px}}</style>${structured?`<script type="application/ld+json">${JSON.stringify(structured).replace(/</g,"\\u003c")}</script>`:""}</head><body><header><div class="wrap"><a class="brand" href="/store/">MAVI<small>TAILOR YOUR DESIGN</small></a><a class="back" href="${isEn?'/en/store/blog':'/store/'}">${isEn?'← Back to the journal':'← العودة للمتجر'}</a></div></header><main class="wrap">${body}</main><footer><div class="wrap">MAVI · Tailor Your Design &nbsp; | &nbsp; <a href="/store/custom-design">${isEn?'Custom design':'التصميم الخاص'}</a> &nbsp; | &nbsp; <a href="/store/returns">${isEn?'Repairs &amp; refunds':'الإصلاح والاسترجاع'}</a> &nbsp; | &nbsp; <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">${isEn?'Contact us':'تواصلي معنا'}</a></div></footer><script src="/store/analytics-consent.js" defer></script></body></html>`;
  }
  /* ---- GEO / SEO helpers -------------------------------------------------
    The storefront is one static HTML file with a hand-written JSON-LD graph.
@@ -331,11 +336,13 @@ module.exports = function ({get, all}) {
    const photos=all('SELECT style_id,id FROM style_images ORDER BY is_primary DESC,id')||[];
    const primaryPhoto=new Map();
    for(const ph of photos)if(!primaryPhoto.has(ph.style_id))primaryPhoto.set(ph.style_id,ph.id);
+   const blogAlt=(alts)=>alts.map(([l,h])=>`\n    <xhtml:link rel="alternate" hreflang="${l}" href="${esc(h)}"/>`).join('');
    const staticUrls=[
     {loc:origin+'/store/',lastmod:homeLast,changefreq:'daily',priority:'1.0',img:defaultOg,title:'MAVI — فساتين وتصميم خاص على مقاسك'},
     {loc:origin+'/store/custom-design',lastmod:appLast,changefreq:'weekly',priority:'0.9',img:defaultOg,title:'تصميم خاص على مقاسك — MAVI'},
     {loc:origin+'/store/returns',lastmod:appLast,changefreq:'monthly',priority:'0.7',img:null,title:null},
-    {loc:origin+'/store/blog',lastmod:appLast,changefreq:'weekly',priority:'0.8',img:defaultOg,title:'مدونة MAVI — التفصيل والقماش والمقاسات'},
+    {loc:origin+'/store/blog',lastmod:appLast,changefreq:'weekly',priority:'0.8',img:defaultOg,title:'مدونة MAVI — التفصيل والقماش والمقاسات',alts:[['ar-EG',origin+'/store/blog'],['en',origin+'/en/store/blog'],['x-default',origin+'/store/blog']]},
+    {loc:origin+'/en/store/blog',lastmod:appLast,changefreq:'weekly',priority:'0.8',img:defaultOg,title:'MAVI Journal — Made-to-Measure, Fabrics & Care Guides',alts:[['ar-EG',origin+'/store/blog'],['en',origin+'/en/store/blog'],['x-default',origin+'/store/blog']]},
    ];
    /* the journal: honest lastmod = the article's own publish date, and an
       honest image per article — the real video poster / a real catalogue
@@ -345,7 +352,10 @@ module.exports = function ({get, all}) {
     let img=defaultOg;
     if(p.slug==='measurements-at-home')img=origin+'/brand/measurements-poster.webp';
     if(p.slug==='winter-occasion-dresses'&&winterPhoto)img=origin+winterPhoto.url;
-    return {loc:blogUrl(p.slug),lastmod:p.date,changefreq:'monthly',priority:'0.7',img,title:p.title+' — MAVI'};
+    const enImg=(p.slug==='measurements-at-home')?origin+'/brand/measurements-poster.webp':((p.slug==='winter-occasion-dresses'&&winterPhoto)?origin+winterPhoto.url:defaultOg);
+    return {loc:blogUrl(p.slug),lastmod:p.date,changefreq:'monthly',priority:'0.7',img,title:p.title+' — MAVI',
+      alts:[['ar-EG',blogUrl(p.slug)],['en',origin+'/en/store/blog/'+p.slug],['x-default',blogUrl(p.slug)]],
+      altEntry:{loc:origin+'/en/store/blog/'+p.slug,lastmod:p.date,img:enImg,title:p.enFull.title+' — MAVI',alts:[['ar-EG',blogUrl(p.slug)],['en',origin+'/en/store/blog/'+p.slug],['x-default',blogUrl(p.slug)]]}};
    });
    const productUrls=rows.map(s=>{const lastmodDate=String(s.created_at||'').slice(0,10)||null;
     const photoId=primaryPhoto.get(s.id);
@@ -357,11 +367,13 @@ module.exports = function ({get, all}) {
      title:s.name?String(s.name)+' — MAVI':null
     };
    });
-   const xmlEntries=[...staticUrls,...blogUrls,...productUrls].map(u=>{
+   const flat=[...staticUrls,...blogUrls,...productUrls].concat(blogUrls.map(u=>u.altEntry));
+   const xmlEntries=flat.map(u=>{
     const imgBlock=u.img?`\n    <image:image><image:loc>${esc(u.img)}</image:loc>${u.title?`<image:title>${esc(u.title)}</image:title>`:''}</image:image>`:'';
-    return `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod||today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>${imgBlock}\n  </url>`;
+    const altBlock=u.alts?blogAlt(u.alts):'';
+    return `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod||today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>${altBlock}${imgBlock}\n  </url>`;
    }).join('\n');
-   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+xmlEntries+'\n</urlset>';
+   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"\n        xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'+xmlEntries+'\n</urlset>';
   });
   res.set({'Cache-Control':'public, max-age=300','ETag':cached.etag});
   if(req.headers['if-none-match']===cached.etag)return res.sendStatus(304);
@@ -694,6 +706,25 @@ module.exports = function ({get, all}) {
      return `<figure class="blog-figure"><figcaption>ملخص بصري — خامات الشتاء بالترتيب</figcaption><div class="fig-grid"><div class="fig-chip">${figIcon(IC_HANGER)}<b>مخمل — أول اختيار</b><span>دفء وقوام وثبات بيخلي القصّة الواسعة تبان مرتبة</span></div><div class="fig-chip">${figIcon(IC_TAG)}<b>كريب تقيل — عملي</b><span>سهل العناية وبيثبت شكله</span></div><div class="fig-chip">${figIcon(IC_CAMERA)}<b>ساتان بطبقات — للمسائيات</b><span>لو المكان مدفّأ — لمعة ودفء مع بعض</span></div></div></figure>`;
    },
  };
+ /* English figure variants — same honesty contract: restatements of the
+    article's own facts, EN captions. The winter strip keeps real catalogue
+    names/prices (they are data, not prose). */
+ const figIconEn = figIcon;
+ const BLOG_FIGURES_EN = {
+   'made-to-measure-guide': () => `<figure class="blog-figure"><figcaption>Visual summary — from idea to delivery in 4 steps</figcaption><ol class="fig-steps"><li><b>Choose the design</b><span>A catalogue style, or your own picture from the custom design page</span></li><li><b>Save your measurements</b><span>In centimetres, once, in your account — bust, waist, hip, length</span></li><li><b>Review and deposit</b><span>We confirm the details and delivery cost before anything is paid</span></li><li><b>Production and delivery</b><span>5–14 working days, delivered to your door in any governorate</span></li></ol></figure>`,
+   'measurements-at-home': () => `<figure class="blog-figure blog-figure-video"><figcaption>The MAVI guide video — taking measurements with a tape measure in two minutes (7 essential measurements)</figcaption><div class="fig-video"><video controls playsinline preload="none" poster="/brand/measurements-poster.webp"><source src="/brand/measurements-guide.mp4" type="video/mp4"></video></div></figure>`,
+   'dress-fabrics-guide': () => `<figure class="blog-figure"><figcaption>Visual summary — the fabrics and where they fit</figcaption><div class="fig-grid"><div class="fig-chip"><b>Chiffon</b><span>Light and fluid — ideal for evenings and summer</span></div><div class="fig-chip"><b>Satin</b><span>A quiet sheen — the first choice for occasions and engagements</span></div><div class="fig-chip"><b>Velvet</b><span>Warmth, body and stability — winter dresses</span></div><div class="fig-chip"><b>Tulle</b><span>Lets layers and embroidery show clearly</span></div><div class="fig-chip"><b>Crepe</b><span>Practical, stable and low-care — for pieces you wear often</span></div></div></figure>`,
+   'ready-made-vs-custom': () => `<figure class="blog-figure"><figcaption>Visual summary — ready-made or made-to-measure?</figcaption><div class="fig-compare"><div class="fig-h"></div><div class="fig-h">Ready-made</div><div class="fig-h">Made-to-measure</div><div class="fig-k">Fit</div><div>Fixed sizes S/M/L</div><div>Your measurements in centimetres</div><div class="fig-k">Fabric</div><div>The style's fabric only</div><div>You choose it — or bring your own</div><div class="fig-k">Timing</div><div>Immediate</div><div>5–14 working days after the deposit</div><div class="fig-k">Alterations</div><div>Small tweaks, fixed cut</div><div>The cut is built on your measurements</div></div></figure>`,
+   'care-after-delivery': () => `<figure class="blog-figure"><figcaption>Visual summary — the care routine</figcaption><div class="fig-grid"><div class="fig-chip">${figIconEn(IC_TAG)}<b>The care card first</b><span>It states the washing and ironing for your fabric</span></div><div class="fig-chip">${figIconEn(IC_DROPLET)}<b>Wash by fabric</b><span>Chiffon, satin, tulle: cold hand wash or dry clean</span></div><div class="fig-chip">${figIconEn(IC_HANGER)}<b>Wide hangers</b><span>Away from sunlight and humidity</span></div><div class="fig-chip">${figIconEn(IC_IRON)}<b>Iron low, from the inside</b><span>Light steam from a distance for satin and chiffon</span></div></div></figure>`,
+   'ordering-process-timeline': () => `<figure class="blog-figure"><figcaption>Visual summary — the steps from order to delivery</figcaption><div class="fig-flow"><b>Pick a style</b><i>←</i><b>Save measurements</b><i>←</i><b>Review + delivery cost</b><i>←</i><b>Deposit confirmed</b><i>←</i><b class="fig-hot">5–14 working days</b><i>←</i><b>Delivery and collection</b></div></figure>`,
+   'custom-design-from-photo': () => `<figure class="blog-figure"><figcaption>Visual summary — your picture starts the piece</figcaption><ol class="fig-steps"><li><b>Send up to 10 pictures</b><span>With the colour, fabric and changes you want</span></li><li><b>Save your measurements</b><span>In centimetres in your account — the two-minute video shows how</span></li><li><b>Review and price</b><span>Changes, fabric and the offer — nothing is paid before you agree</span></li><li><b>Production and delivery</b><span>5–14 working days after the deposit, delivered across Egypt</span></li></ol></figure>`,
+   'winter-occasion-dresses': () => {
+     const w = blogWinterStyles();
+     if (w.length) return `<figure class="blog-figure blog-figure-strip"><figcaption><span>MAVI styles in winter fabrics (${w.length} styles) — updated automatically as the catalogue grows</span><span class="fig-nav"><button type="button" onclick="var s=document.getElementById('figstrip-en');s.scrollBy({left:-300,behavior:'smooth'})" aria-label="Scroll forward">‹</button><button type="button" onclick="var s=document.getElementById('figstrip-en');s.scrollBy({left:300,behavior:'smooth'})" aria-label="Scroll back">›</button></span></figcaption><div class="fig-strip" id="figstrip-en">${w.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img loading="lazy" decoding="async" src="${p.url}" alt="${esc(p.name)} by MAVI — made to measure"><span><b>${esc(p.name)}</b><i>${esc(p.price.toLocaleString('en-US'))} EGP</i></span></a>`).join('')}</div></figure>`;
+     return `<figure class="blog-figure"><figcaption>Visual summary — winter fabrics in order</figcaption><div class="fig-grid"><div class="fig-chip">${figIconEn(IC_HANGER)}<b>Velvet — first choice</b><span>Warmth, body and stability for wide cuts</span></div><div class="fig-chip">${figIconEn(IC_TAG)}<b>Heavy crepe — practical</b><span>Easy to care for, holds its shape</span></div><div class="fig-chip">${figIconEn(IC_CAMERA)}<b>Layered satin — evenings</b><span>For heated venues — sheen and warmth together</span></div></div></figure>`;
+   },
+ };
+
  r.get('/store/blog', (req, res, next) => {
    try {
      const cached = routerCache('blog_index', 30000, () => {
@@ -706,7 +737,7 @@ module.exports = function ({get, all}) {
          { '@type': 'WebPage', '@id': url + '#webpage', url, name: 'مدونة MAVI', inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' } },
          { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'المتجر', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'المدونة', item: url } ] },
        ] };
-       return page({ title: 'مدونة MAVI — دليل التفصيل والقماش والمقاسات', description: 'مقالات عملية عن تفصيل الفساتين على المقاس، المقاسات، أنواع القماش، والعناية بالفستان — من ورشة MAVI.', url, image: defaultOg, body, structured, extraHead: blogHead });
+       return page({ title: 'مدونة MAVI — دليل التفصيل والقماش والمقاسات', description: 'مقالات عملية عن تفصيل الفساتين على المقاس، المقاسات، أنواع القماش، والعناية بالفستان — من ورشة MAVI.', url, image: defaultOg, body, structured, extraHead: blogHead, hreflangs: EN_HF(null) });
      });
      res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
@@ -729,7 +760,7 @@ module.exports = function ({get, all}) {
        const others = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3)
          .map((p) => `<a class="related-card" href="/store/blog/${encodeURIComponent(p.slug)}"><strong>${esc(p.title)}</strong></a>`).join('');
        const figureHtml = BLOG_FIGURES[post.slug] ? BLOG_FIGURES[post.slug]() : '';
-       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">${esc(post.title)}</span></nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><div class="publine"><span class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</span></div>${figureHtml}${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div><div class="note-en" lang="en" dir="ltr"><h2>IN BRIEF (ENGLISH)</h2><p>${esc(post.en)} Questions in English? <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a> — we reply in both languages.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">${esc(post.title)}</span></nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><div class="publine"><span class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</span></div>${figureHtml}${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div><div class="note-en" lang="en" dir="ltr"><h2>IN BRIEF (ENGLISH)</h2><p>${esc(post.en)} The full guide in English: <a href="/en/store/blog/${encodeURIComponent(post.slug)}">${esc(post.enFull.title)}</a>. Questions in English? <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a> — we reply in both languages.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
        /* Real visuals referenced by the structured data, honest per post:
           the measurement article embeds the real MAVI video (thumbnail =
           its real poster), the winter guide may show real catalogue photos.
@@ -746,12 +777,80 @@ module.exports = function ({get, all}) {
           copied verbatim from there) — one consistent fact set for Google. */
        if (post.slug === 'measurements-at-home') graph.push({ '@type': 'VideoObject', '@id': url + '#video', name: 'دليل أخذ المقاسات الصحيحة لتفصيل الفساتين من MAVI', description: 'شرح مصور باللهجة المصرية لطريقة أخذ 7 مقاسات بالمازورة لتفصيل الفساتين في MAVI خلال دقيقتين.', thumbnailUrl: origin + '/brand/measurements-poster.webp', contentUrl: origin + '/brand/measurements-guide.mp4', uploadDate: '2026-11-02T00:00:00+02:00', duration: 'PT2M26S', inLanguage: 'ar' });
        if (post.faq && post.faq.length) graph.push({ '@type': 'FAQPage', '@id': url + '#faq', mainEntity: post.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
-       return page({ title: post.title + ' | MAVI', description: post.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph }, extraHead: blogHead });
+       return page({ title: post.title + ' | MAVI', description: post.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph }, extraHead: blogHead, hreflangs: EN_HF(post.slug) });
      });
      res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
      res.type('html').send(cached.value);
    } catch (err) { next(err); }
  });
+
+ /* ---- /en/store/blog: the English journal ------------------------------
+    Owner 10.12 («طبعا اعمل الصح»): full standalone English versions of the
+    eight guides at their own URLs — the SEO-correct structure:
+      /store/blog/:slug        → canonical AR, hreflang ar-EG + en + x-default
+      /en/store/blog/:slug     → canonical EN, same hreflang trio
+    One consistent fact set (the English content lives beside the Arabic
+    in store-blog-content.js and passes the same honesty locks). */
+ const EN_HF = (slug) => slug
+   ? [ ['ar-EG', origin + '/store/blog/' + slug], ['en', origin + '/en/store/blog/' + slug], ['x-default', origin + '/store/blog/' + slug] ]
+   : [ ['ar-EG', origin + '/store/blog'], ['en', origin + '/en/store/blog'], ['x-default', origin + '/store/blog'] ];
+ const enCrumb = (parts) => `<nav class="crumb" aria-label="Breadcrumb"><a href="/store/">Store</a>${parts.map((p) => `<span class="sep">/</span>${p.here ? `<span class="here" aria-current="page">${esc(p.t)}</span>` : `<a href="${p.href}">${esc(p.t)}</a>`}`).join('')}</nav>`;
+ r.get('/en/store/blog', (req, res, next) => {
+   try {
+     const cached = routerCache('blog_index_en', 30000, () => {
+       const url = origin + '/en/store/blog';
+       const cards = BLOG_POSTS.map((p, i) => `<a class="blog-card${i === 0 ? ' featured' : ''}" href="/en/store/blog/${encodeURIComponent(p.slug)}"><span class="blog-meta">${esc(p.enFull.title.split(':')[0].split('—')[0].trim())}</span><h2>${esc(p.enFull.title)}</h2><p>${esc(p.enFull.description)}</p><span class="blog-foot">${esc(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(p.date + 'T00:00:00+02:00')))}</span></a>`).join('');
+       const body = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', here: true }]) + `<section class="blog-hero"><span class="eyebrow">MAVI JOURNAL</span><h1>Tailoring, fabric and care — the MAVI guides</h1><p class="intro">Practical guides from the MAVI workshop: how made-to-measure works, how to measure at home, which fabric suits which occasion, and how to care for your dress — written so you know every step before you order.</p></section><div class="blog-list">${cards}</div><div class="note-en" lang="ar" dir="rtl"><h2>باللغة العربية</h2><p>الأدلة نفسها متوفرة بالعربية على <a href="/store/blog">مدونة MAVI</a> — وفريقنا بيرد على الواتساب بالعربي والإنجليزي.</p></div>`;
+       const structured = { '@context': 'https://schema.org', '@graph': [
+         { '@type': 'Blog', '@id': url + '#blog', name: 'MAVI Journal — tailoring, fabric & care guides', url, description: 'MAVI guides on made-to-measure tailoring, measurements, fabrics and dress care.', inLanguage: 'en', publisher: { '@id': origin + '/store/#store' } },
+         { '@type': 'ItemList', '@id': url + '#items', name: 'MAVI journal articles', itemListElement: BLOG_POSTS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.enFull.title, url: origin + '/en/store/blog/' + p.slug })) },
+         { '@type': 'WebPage', '@id': url + '#webpage', url, name: 'MAVI Journal', inLanguage: 'en', isPartOf: { '@id': origin + '/store/#website' } },
+         { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'Store', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'Journal', item: url } ] },
+       ] };
+       return page({ title: 'MAVI Journal — Made-to-Measure, Fabrics & Care Guides', description: 'Practical English guides from the MAVI workshop: made-to-measure tailoring in Egypt, measuring at home, dress fabrics, garment care, and how ordering works.', url, image: defaultOg, body, structured, langDir: 'en', hreflangs: EN_HF(null), extraHead: blogHead });
+     });
+     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
+     res.type('html').send(cached.value);
+   } catch (err) { next(err); }
+ });
+ r.get('/en/store/blog/:slug', (req, res, next) => {
+   try {
+     const slug = String(req.params.slug || '');
+     const post = /^[a-z0-9-]{1,60}$/.test(slug) ? BLOG_POSTS.find((p) => p.slug === slug) : null;
+     if (!post) {
+       const missUrl = origin + '/en/store/blog/' + encodeURIComponent(slug);
+       const missBody = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', href: '/en/store/blog' }, { t: 'Not available', here: true }]) + `<div class="box blog-404"><span class="eyebrow">404 · NOT FOUND</span><h1>This guide is not available</h1><p class="intro">Browse <a href="/en/store/blog">the journal</a> — all the tailoring, fabric and care guides live there.</p></div>`;
+       res.status(404);
+       return res.send(page({ title: 'Guide not available | MAVI', description: 'This guide is not currently available in the MAVI journal.', url: missUrl, image: defaultOg, body: missBody, noindex: true, langDir: 'en', hreflangs: EN_HF(null), extraHead: blogHead }));
+     }
+     const cached = routerCache('blog_en:' + post.slug, 30000, () => {
+       const url = origin + '/en/store/blog/' + post.slug;
+       const en = post.enFull;
+       const faqHtml = en.faq && en.faq.length ? `<div class="box"><h2>Quick questions</h2>${en.faq.map((f) => `<p><b>${esc(f.q)}</b><br><span class="faq-a">${esc(f.a)}</span></p>`).join('')}</div>` : '';
+       const others = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3)
+         .map((p) => `<a class="related-card" href="/en/store/blog/${encodeURIComponent(p.slug)}"><strong>${esc(p.enFull.title)}</strong></a>`).join('');
+       const figureHtml = BLOG_FIGURES_EN[post.slug] ? BLOG_FIGURES_EN[post.slug]() : '';
+       const body = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', href: '/en/store/blog' }, { t: en.title, here: true }]) + `<article class="article"><span class="eyebrow">MAVI · ENGLISH</span><h1>${esc(en.title)}</h1><p class="intro">${esc(en.description)}</p><div class="publine"><span class="blog-meta">Published ${esc(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(post.date + 'T00:00:00+02:00')))}</span></div>${figureHtml}${en.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>Ready to start?</h2><p>Browse the <a href="/store/">MAVI catalogue</a> and pick your style, or begin from the <a href="/store/custom-design">custom design page</a> with a picture you love.</p></div><div class="note-en" lang="ar" dir="rtl"><h2>النسخة العربية</h2><p>الدليل نفسه بالعربية: <a href="/store/blog/${encodeURIComponent(post.slug)}">${esc(post.title)}</a> — وفريقنا بيرد على الواتساب بالعربي والإنجليزي.</p></div></article>${others ? `<section class="related"><h2>Read next</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       const graph = [
+         { '@type': 'BlogPosting', '@id': url + '#post', mainEntityOfPage: url, headline: en.title, description: en.description, datePublished: post.date, dateModified: post.date, inLanguage: 'en', articleSection: 'Guides', image: [defaultOg], author: { '@type': 'Organization', name: 'MAVI', url: origin + '/store/' }, publisher: { '@id': origin + '/store/#store' } },
+         { '@type': 'WebPage', '@id': url + '#webpage', url, name: en.title, description: en.description, inLanguage: 'en', isPartOf: { '@id': origin + '/store/#website' }, breadcrumb: { '@id': url + '#breadcrumb' } },
+         { '@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'Store', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'Journal', item: origin + '/en/store/blog' }, { '@type': 'ListItem', position: 3, name: en.title, item: url } ] },
+       ];
+       const postImages = [];
+       if (post.slug === 'measurements-at-home') postImages.push(origin + '/brand/measurements-poster.webp');
+       if (post.slug === 'winter-occasion-dresses') { for (const w of blogWinterPhotos()) postImages.push(origin + w.url); }
+       if (postImages.length) graph[0].image = [defaultOg, ...postImages];
+       if (en.faq && en.faq.length) graph.push({ '@type': 'FAQPage', '@id': url + '#faq', mainEntity: en.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
+       if (post.slug === 'measurements-at-home') graph.push({ '@type': 'VideoObject', '@id': url + '#video', name: 'دليل أخذ المقاسات الصحيحة لتفصيل الفساتين من MAVI', description: 'شرح مصور باللهجة المصرية لطريقة أخذ 7 مقاسات بالمازورة لتفصيل الفساتين في MAVI خلال دقيقتين.', thumbnailUrl: origin + '/brand/measurements-poster.webp', contentUrl: origin + '/brand/measurements-guide.mp4', uploadDate: '2026-11-02T00:00:00+02:00', duration: 'PT2M26S', inLanguage: 'ar' });
+       return page({ title: en.title + ' | MAVI', description: en.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph }, langDir: 'en', hreflangs: EN_HF(post.slug), extraHead: blogHead });
+     });
+     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
+     res.type('html').send(cached.value);
+   } catch (err) { next(err); }
+ });
+
  return r;
 };
