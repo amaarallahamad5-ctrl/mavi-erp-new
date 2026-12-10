@@ -30,6 +30,11 @@ test('Fahmy kit: schema, builders, calm UI surface, anti-repetition rotation', (
   assert.ok(uiSrc.includes('officeCopyFahmyAd'), 'the full ad is copyable in one tap');
   assert.ok(uiSrc.includes('of-kit-grid') && uiSrc.includes('of-skill-grid'), 'the calm kit + skills layout exists');
   assert.ok(uiSrc.includes('حزمة اليوم التسويقية'), 'the modal opens as a calm daily kit');
+  // the renderer trusts the server's X-Creative-Provider: only the free
+  // endpoint's photo gets its bottom logo strip trimmed, a clean Qwen
+  // photo is never cropped
+  assert.ok(uiSrc.includes('x-creative-provider'), 'the renderer reads which generator drew the photo');
+  assert.ok(uiSrc.includes('photoTrim'), 'the trim is provider-aware, not unconditional');
 
   const cssSrc = fs.readFileSync(path.join(ROOT, 'public/admin/office.css'), 'utf8');
   assert.ok(cssSrc.includes('.of-kit-grid') && cssSrc.includes('.of-idea '), 'the calm styling lives in office.css');
@@ -40,6 +45,19 @@ test('Fahmy kit: schema, builders, calm UI surface, anti-repetition rotation', (
   assert.ok(src.includes('buildLocalPost') && src.includes('buildLocalAd') && src.includes('buildImageSpecForIdea'), 'the local kit builders exist');
   assert.ok(src.includes('LIMIT 7'), 'the local rotation skips the topics of the last 7 days');
   assert.ok(src.includes('normalizeAd') && src.includes('normalizeImageSpec'), 'engine-provided kit parts are validated in ONE place');
+
+  // the photo chain (owner 10.12: «الصور المولد وحش جدا» → his Alibaba/Qwen
+  // key generates the photo, the keyless free endpoint stays as the honest
+  // fallback, the brand card as the last resort — never a broken box)
+  const ciSrc = fs.readFileSync(path.join(ROOT, 'src/creative-image.js'), 'utf8');
+  assert.ok(ciSrc.includes('/compatible-mode/v1/images/generations'), 'the Qwen image endpoint is the primary generator');
+  assert.ok(ciSrc.includes('qwen-image-2.1-turbo'), 'a concrete image model id, no sentinel');
+  assert.ok(ciSrc.includes('office_ds_api_key') && !ciSrc.includes('sk-'), 'the key comes from owner-only settings, never the repo');
+  assert.ok(ciSrc.includes('image.pollinations.ai'), 'the keyless free endpoint stays as the fallback');
+  assert.ok(ciSrc.includes('markQwenFailed'), 'a failing key is not hammered the same day');
+  assert.ok(ciSrc.includes('X-Creative-Provider'), 'the served photo says which generator drew it');
+  const htmlSrc = fs.readFileSync(path.join(ROOT, 'public/admin/index.html'), 'utf8');
+  assert.ok(/office\.js\?v=office3\d/.test(htmlSrc), 'the admin bundle carries a cache-busted version');
 
   const faSrc = fs.readFileSync(path.join(ROOT, 'src/free-agent-client.js'), 'utf8');
   const orSrc = fs.readFileSync(path.join(ROOT, 'src/openrouter-client.js'), 'utf8');

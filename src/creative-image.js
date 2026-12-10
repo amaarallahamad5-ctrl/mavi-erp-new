@@ -1,26 +1,40 @@
 'use strict';
-/* REAL DAILY CREATIVE (owner complaint 10.12: «مفيش توليد صور لسة بيحصل»).
-   Before this file existed, the kit's `image_url` pointed at the static brand
-   card (/brand/og-cover.jpg): the canvas drew a brand card inside a card and
-   NO image was ever generated — exactly what the owner saw and complained
-   about. Now:
-     - the server generates ONE real photo per Cairo day, keyless (the same
-       free image endpoint this project already uses for text — no API key in
-       the repo, no spend, nothing to leak),
-     - the JPEG is cached on disk under data/ (git-ignored) so the day's
-       creative is stable and generation runs at most once,
-     - it is served SAME-ORIGIN (/api/fahmy/creative/<day>.jpg) because the
-       admin CSP is `img-src 'self'` and the canvas needs a same-origin image
-       (cross-origin would taint it and break the 1080×1080 download),
-     - the prompt varies by the idea's angle family + a day seed, so two days
-       never produce the same picture.
-   Honest failure chain: upstream down / timeout / not-an-image → 302 to the
-   brand card, so the kit NEVER shows a broken box and the renderer still
-   composes the headline/kicker/footer on top. */
+/* REAL DAILY CREATIVE — Qwen first (owner's Alibaba key), free endpoint as
+   the honest fallback.
+
+   History of complaints this file answers:
+   1) 10.12 «مفيش توليد صور لسة بيحصل» — before it existed the kit's
+      image_url pointed at the static brand card and NO photo was generated.
+   2) same day «الصور المولد وحش جدا» — the keyless free endpoint's photos
+      were ugly; the owner handed over his Alibaba key to generate with Qwen
+      instead. Chain now: Qwen (his key, server-side only) → the free
+      endpoint → 302 to the brand card (never a broken box).
+
+   Properties kept from the first version:
+      - ONE photo per Cairo day, cached on disk under data/ (git-ignored),
+        so generation runs at most once and the day's creative is stable
+      - served SAME-ORIGIN (/api/fahmy/creative/<day>.jpg) because the
+        admin CSP is `img-src 'self'` and the canvas needs a same-origin
+        image (cross-origin would taint it and break the 1080×1080 download)
+      - the prompt varies by the idea's angle family + a day seed, so two
+        days never produce the same picture
+
+   New this version:
+      - X-Creative-Provider response header tells the renderer whether the
+        photo carries the free endpoint's bottom logo strip (legacy → trim
+        at draw time, Qwen → never crop a clean photo)
+      - a per-day failure marker: a key that answers 401/402 is not hammered
+        again the same day, the legacy photo simply stays published
+      - when a free-endpoint photo is already on disk but the Qwen key is
+        available, the upgrade runs IN THE BACKGROUND and the request is
+        answered instantly from the existing file */
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const { get } = require('./db');
+const { get, setting, run: dbRun } = require('./db');
+/* key/host validation reused from the chat client: same owner-only settings
+   (office_ds_*), same "bare hostname only" rule, same key shape */
+const { KEY_RE, HOST_RE, HOST_INTL, HOST_CN } = require('./alibaba-client');
 
 const CREATIVE_PREFIX = '/api/fahmy/creative/';
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,14 +42,19 @@ const FILE_RE = /^(\d{4}-\d{2}-\d{2})\.jpg$/;
 const CACHE_DIR = path.join(__dirname, '..', 'data', 'fahmy-creative');
 const UPSTREAM = 'https://image.pollinations.ai/prompt/';
 const TIMEOUT_MS = 30000;
+const QWEN_TIMEOUT_MS = 40000; // under the route's 45s browser race
 const MIN_BYTES = 4000;
+const QWEN_PATH = '/compatible-mode/v1/images/generations';
+const QWEN_MODEL_DEFAULT = 'qwen-image-2.1-turbo'; // 11s per photo in probe
+const IMAGE_MODEL_RE = /^qwen[a-z0-9._-]{0,40}$/;
+const QWEN_IMAGE_CAP = 1000; // runaway guard, provider trial stops much earlier
 
 function creativeImageUrl(day) {
   return CREATIVE_PREFIX + day + '.jpg';
 }
 
 /* English scene per kit angle (the family behind the day's idea). English on
-   purpose: the upstream renders photography prompts far more reliably in
+   purpose: both generators render photography prompts far more reliably in
    English, and NOTHING Arabic is ever asked for — all Arabic copy (headline,
    kicker, footer, tags) is drawn by the renderer on top of the photo. */
 const PROMPTS = {
@@ -47,6 +66,20 @@ const PROMPTS = {
   season: 'a festive modest evening gown on a mannequin with golden bokeh lights and subtle celebration decor, warm cinematic light, navy and gold palette, high quality fashion photography, no text, no letters, no watermark, no logo',
   arrivals: 'a new elegant modest evening dress displayed on a mannequin in a luxury tailoring atelier, navy and gold palette, soft cinematic light, high quality fashion photography, no text, no letters, no watermark, no logo',
 };
+
+/* day-seeded lighting moods for Qwen: the free endpoint took a numeric seed,
+   the image API has none — and a "day N of the collection" phrase in the
+   prompt could coax a text-rendering model into drawing a caption, so the
+   variety lives in light/composition words that never suggest lettering. */
+const QWEN_LIGHT = [
+  'soft diffused daylight from a large window',
+  'warm golden-hour glow',
+  'moody low-key evening light',
+  'bright clean studio light',
+  'gentle overcast light with no harsh shadows',
+  'candlelit warm ambience',
+  'crisp morning sun with long soft shadows',
+];
 
 /* the same angle mapping فهمي's kit copy uses (kept local on purpose: this
    module must not require ./office-fahmy, which requires THIS module) */
@@ -65,15 +98,70 @@ function familyOf(row) {
   return PLAN_FAMILY[(row && row.plan_kind) || ''] || 'arrivals';
 }
 
+function dayIndex(day) {
+  return Math.floor(new Date(day + 'T00:00:00Z').getTime() / 864e5);
+}
+
 function promptFor(day, row) {
   const fam = familyOf(row);
   const scene = PROMPTS[fam] || PROMPTS.arrivals;
-  const dayNum = Math.floor(new Date(day + 'T00:00:00Z').getTime() / 864e5);
+  const dayNum = dayIndex(day);
   return `${scene}, palette of deep navy blue and warm gold, elegant modest fashion mood, vertical composition with calm empty space, day ${((dayNum % 7) + 7) % 7 + 1} of the MAVI collection`;
 }
 
-function cacheFileFor(day) {
-  return path.join(CACHE_DIR, day + '.jpg');
+/* Qwen's prompt: same scene family, but the day variety rides on lighting
+   words (never on anything that reads like a caption to a text-rendering
+   model) and it always repeats the no-text demand. */
+function promptForQwen(day, row) {
+  const fam = familyOf(row);
+  const scene = PROMPTS[fam] || PROMPTS.arrivals;
+  const light = QWEN_LIGHT[((dayIndex(day) % 7) + 7) % 7];
+  return `${scene}, palette of deep navy blue and warm gold, elegant modest fashion mood, ${light}, photorealistic, shallow depth of field`;
+}
+
+function cacheFileFor(day, provider) {
+  return path.join(CACHE_DIR, provider === 'qwen' ? `${day}.qwen.jpg` : `${day}.jpg`);
+}
+function qwenFailedFile(day) {
+  return path.join(CACHE_DIR, `${day}.qwen-failed`);
+}
+
+function fileSizeAt(file) {
+  try { return fs.statSync(file).size; } catch (_) { return 0; }
+}
+
+/* newest usable photo: Qwen's file wins, the free endpoint's file (written
+   before the key existed, or after Qwen failed) is the legacy fallback */
+function loadCached(day) {
+  const q = cacheFileFor(day, 'qwen');
+  if (fileSizeAt(q) >= MIN_BYTES) return { file: q, provider: 'qwen' };
+  const legacy = cacheFileFor(day, 'pollinations');
+  if (fileSizeAt(legacy) >= MIN_BYTES) return { file: legacy, provider: 'pollinations' };
+  return null;
+}
+
+function qwenFailedToday(day) {
+  return fileSizeAt(qwenFailedFile(day)) > 0;
+}
+function markQwenFailed(day) {
+  try {
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    fs.writeFileSync(qwenFailedFile(day), String(Date.now()));
+  } catch (_) { /* marker is best-effort: worst case we re-probe once */ }
+}
+
+function savePhoto(day, buf, provider) {
+  try {
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    const file = cacheFileFor(day, provider);
+    const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, file);
+    // the legacy file is deliberately NOT deleted: loadCached prefers the
+    // qwen file, and keeping the older photo means a later restart still
+    // serves a real image instead of a broken box
+    return { file, provider };
+  } catch (_) { return null; }
 }
 
 const inflight = new Map();
@@ -86,7 +174,66 @@ function sleep(ms) {
   });
 }
 
-/* one upstream attempt. 402/499-style FREE_LIMIT answers are NOT failures —
+/* owner's Alibaba key, read from owner-only settings — it never leaves the
+   server and never appears in the repo. Staging/disabled/bad key/model →
+   null, and the chain simply starts at the free endpoint. */
+function qwenImageConfig() {
+  try {
+    if (process.env.MAVI_STAGING_MODE === '1' || (typeof process.env.MAVI_STAGING === 'string' && process.env.MAVI_STAGING === '1')) return null;
+    if (setting('office_ds_enabled') !== '1') return null;
+    const key = String(setting('office_ds_api_key') || '');
+    if (!KEY_RE.test(key)) return null;
+    const region = String(setting('office_ds_region') || 'intl') === 'cn' ? 'cn' : 'intl';
+    const customHost = String(setting('office_ds_host') || '').trim().toLowerCase();
+    const host = HOST_RE.test(customHost) ? customHost : (region === 'cn' ? HOST_CN : HOST_INTL);
+    const model = String(setting('office_ds_image_model') || '').trim() || QWEN_MODEL_DEFAULT;
+    if (!IMAGE_MODEL_RE.test(model)) return null;
+    const used = Number(setting('office_ds_images_used')) || 0;
+    if (used >= QWEN_IMAGE_CAP) return null;
+    return { key, host, model };
+  } catch (_) { return null; }
+}
+
+function recordQwenImage() {
+  try {
+    dbRun("INSERT INTO settings(key,value) VALUES('office_ds_images_used','1') ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)");
+  } catch (_) { /* counter is best-effort; the provider's own trial stops spend */ }
+}
+
+/* one Qwen attempt. Auth / quota / model errors are FATAL for the day (the
+   marker stops the hammering); timeouts and 5xx are transient. */
+async function attemptQwen(cfg, prompt) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), QWEN_TIMEOUT_MS);
+  try {
+    const res = await fetch(`https://${cfg.host}${QWEN_PATH}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.key}` },
+      body: JSON.stringify({ model: cfg.model, prompt, size: '1024x1024', n: 1, response_format: 'b64_json' }),
+      signal: ctl.signal,
+    });
+    if (!res.ok) {
+      const fatal = res.status === 401 || res.status === 403 || res.status === 402 || res.status === 404 || res.status === 400;
+      return { ok: false, fatal, wait: res.status === 429 ? 15 : 5 };
+    }
+    const body = await res.json();
+    const item = body && body.data && body.data[0];
+    let buf = null;
+    if (item && item.b64_json) buf = Buffer.from(item.b64_json, 'base64');
+    else if (item && item.url) {
+      const ir = await fetch(item.url, { signal: ctl.signal, redirect: 'follow' });
+      if (ir.ok) buf = Buffer.from(await ir.arrayBuffer());
+    }
+    if (!buf || buf.length < MIN_BYTES) return { ok: false, fatal: false, wait: 5 };
+    return { ok: true, buf };
+  } catch (_) {
+    return { ok: false, fatal: false, wait: 10 }; // network/timeout — retry once
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* one free-endpoint attempt. 402/499-style FREE_LIMIT answers are NOT failures —
    the endpoint allows ONE image every ~45s per IP, so we read its own
    "Retry after Ns" hint and let the caller wait exactly that long. */
 async function attemptGenerate(url) {
@@ -117,31 +264,69 @@ async function attemptGenerate(url) {
   }
 }
 
-/* Returns the absolute path of the day's generated JPEG, or null when the
-   upstream stays unreachable (caller falls back to the brand card). Deduped
-   per day: concurrent requests share ONE generation, and the free endpoint's
-   45s spacing is respected via its own retry hint. */
-function ensureCreativeImage(day, row) {
-  if (!DAY_RE.test(String(day || ''))) return Promise.resolve(null);
-  const file = cacheFileFor(day);
-  try {
-    if (fs.statSync(file).size >= MIN_BYTES) return Promise.resolve(file);
-  } catch (_) { /* not generated yet */ }
+/* Qwen-only background job: upgrades an already-published legacy photo.
+   Never runs the free endpoint (the legacy photo on disk IS the fallback),
+   never blocks the response, deduped per day like every other job. */
+function upgradeCreativeImage(day, row, qcfg) {
   if (inflight.has(day)) return inflight.get(day);
   const job = (async () => {
-    const dayNum = Math.floor(new Date(day + 'T00:00:00Z').getTime() / 864e5);
+    const prompt = promptForQwen(day, row);
+    for (let tries = 0; tries < 2; tries++) {
+      const out = await attemptQwen(qcfg, prompt);
+      if (out.ok) {
+        recordQwenImage();
+        return savePhoto(day, out.buf, 'qwen');
+      }
+      if (out.fatal) { markQwenFailed(day); return null; }
+      if (tries < 1) await sleep(out.wait * 1000);
+    }
+    return null; // transient: retried on the next request, legacy stays published
+  })().finally(() => inflight.delete(day));
+  inflight.set(day, job);
+  return job;
+}
+
+/* Returns { file, provider } for the day's photo, or null when NOTHING could
+   be generated (caller falls back to the brand card). Deduped per day:
+   concurrent requests share ONE generation. */
+function ensureCreativeImage(day, row) {
+  if (!DAY_RE.test(String(day || ''))) return Promise.resolve(null);
+  const cached = loadCached(day);
+  if (cached) {
+    if (cached.provider === 'qwen') return Promise.resolve(cached);
+    // a free-endpoint photo is published but the owner's key can do better:
+    // upgrade in the background, answer THIS request instantly
+    const qcfg = qwenImageConfig();
+    if (!qcfg || qwenFailedToday(day)) return Promise.resolve(cached);
+    upgradeCreativeImage(day, row, qcfg);
+    return Promise.resolve(cached);
+  }
+  if (inflight.has(day)) return inflight.get(day);
+  const job = (async () => {
+    const qcfg = qwenImageConfig();
+    if (qcfg) {
+      const prompt = promptForQwen(day, row);
+      for (let tries = 0; tries < 2; tries++) {
+        const out = await attemptQwen(qcfg, prompt);
+        if (out.ok) {
+          recordQwenImage();
+          const saved = savePhoto(day, out.buf, 'qwen');
+          if (saved) return saved;
+          break; // disk write failed — nothing the free endpoint can fix, but try
+        }
+        if (out.fatal) { markQwenFailed(day); break; }
+        if (tries < 1) await sleep(out.wait * 1000);
+      }
+    }
+    // honest fallback: the keyless free endpoint, then the brand card
     const url = UPSTREAM + encodeURIComponent(promptFor(day, row)) +
-      `?width=1080&height=1080&nologo=true&seed=${((dayNum * 7919) % 999983 + 999983) % 999983}`;
+      `?width=1080&height=1080&nologo=true&seed=${((dayIndex(day) * 7919) % 999983 + 999983) % 999983}`;
     for (let tries = 0; tries < 3; tries++) {
       const out = await attemptGenerate(url);
       if (out.ok) {
-        try {
-          fs.mkdirSync(CACHE_DIR, { recursive: true });
-          const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
-          fs.writeFileSync(tmp, out.buf);
-          fs.renameSync(tmp, file);
-          return file;
-        } catch (_) { return null; }
+        const saved = savePhoto(day, out.buf, 'pollinations');
+        if (saved) return saved;
+        break;
       }
       if (tries < 2) await sleep(out.wait * 1000);
     }
@@ -163,21 +348,30 @@ pub.get('/:file', async (req, res) => {
   // one generation at a time per day; never hold the browser longer than 45s
   // (the job keeps running in the background and caches for the next open)
   let timer = null;
-  let file = null;
+  let out = null;
   try {
-    file = await Promise.race([
+    out = await Promise.race([
       ensureCreativeImage(day, row),
       new Promise((resolve) => { timer = setTimeout(() => resolve(null), 45000); }),
     ]);
-  } catch (_) { file = null; }
+  } catch (_) { out = null; }
   finally { if (timer) clearTimeout(timer); }
-  if (!file) return res.redirect(302, '/brand/og-cover.jpg');
+  if (!out || !out.file) {
+    // generation still in flight / failed: publish whatever is already on
+    // disk rather than the brand card, else the honest 302
+    const stale = loadCached(day);
+    out = stale;
+  }
+  if (!out) return res.redirect(302, '/brand/og-cover.jpg');
   res.set({
     'Content-Type': 'image/jpeg',
+    // tells the renderer whether to trim the free endpoint's bottom logo
+    // strip (legacy) or draw the clean Qwen photo untouched
+    'X-Creative-Provider': out.provider || 'pollinations',
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'public, max-age=86400',
   });
-  res.sendFile(file);
+  res.sendFile(out.file);
 });
 
 module.exports = { CREATIVE_PREFIX, creativeImageUrl, ensureCreativeImage, pub };

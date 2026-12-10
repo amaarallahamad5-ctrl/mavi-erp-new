@@ -3584,10 +3584,11 @@
       ctx.direction = 'rtl';
 
       /* the PHOTO is the real generated creative (server-generated once per
-         day, same-origin). Two honest guards:
-         1) the upstream stamps a small logo strip at the BOTTOM of the photo
-            — it is trimmed at draw time so the published 1080×1080 never
-            carries it;
+         day, same-origin). Three honest guards:
+         1) the server marks WHICH generator produced the photo
+            (X-Creative-Provider): only the free endpoint stamps a small
+            logo strip at the bottom — that photo is trimmed at draw time,
+            the clean Qwen photo is drawn untouched (never crop a good photo);
          2) if the first response is still the brand-card fallback (the day's
             generation is in flight / rate-limited), re-probe a couple of
             times a few seconds apart so the modal swaps to the real photo
@@ -3599,6 +3600,7 @@
             const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
             const finalUrl = String((res && res.url) || url);
             const isFallback = /\/brand\/og-cover\.jpg$/.test(finalUrl);
+            const provider = String((res && res.headers && res.headers.get('x-creative-provider')) || 'pollinations');
             if (res && res.ok) {
               const blob = await res.blob();
               if (blob && blob.size > 4000 && String(blob.type || '').startsWith('image/')) {
@@ -3611,7 +3613,7 @@
                 });
                 if (im && im.width) {
                   if (isFallback && attempt < 2) { URL.revokeObjectURL(objUrl); /* the real photo is still generating — retry */ }
-                  else return { im, objUrl };
+                  else return { im, objUrl, provider };
                 } else URL.revokeObjectURL(objUrl);
               }
             }
@@ -3621,7 +3623,7 @@
         // last resort: the plain brand card (never a broken box)
         return new Promise((resolve) => {
           const i = new Image();
-          i.onload = () => resolve({ im: i, objUrl: '' });
+          i.onload = () => resolve({ im: i, objUrl: '', provider: 'none' });
           i.onerror = () => resolve(null);
           i.src = '/brand/og-cover.jpg';
         });
@@ -3629,6 +3631,9 @@
       let photoEntry = null;
       try { photoEntry = await loadPhoto(String(spec.image_url || '/brand/og-cover.jpg')); } catch (_) { photoEntry = null; }
       const photo = photoEntry ? photoEntry.im : null;
+      // trim ONLY the free endpoint's bottom logo strip; a clean Qwen photo
+      // is drawn exactly as generated (anything else keeps the old trim)
+      const photoTrim = photoEntry && photoEntry.provider === 'qwen' ? 0 : PHOTO_TRIM;
 
       const drawCover = (x, y, w, h, r) => {
         ctx.save();
@@ -3637,7 +3642,7 @@
           // trim the upstream's bottom logo strip BEFORE scaling, so the
           // published creative never carries it
           const sw = photo.width;
-          const sh = Math.max(1, Math.round(photo.height * (1 - PHOTO_TRIM)));
+          const sh = Math.max(1, Math.round(photo.height * (1 - photoTrim)));
           const scale = Math.max(w / sw, h / sh);
           const dw = sw * scale, dh = sh * scale;
           try { ctx.drawImage(photo, 0, 0, sw, sh, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); } catch (_) { /* draw is best-effort */ }
