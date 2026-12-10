@@ -97,6 +97,18 @@ const server = app.listen(0, '127.0.0.1', async () => {
       assert(html.includes('href="/store/"'), url + ': must link home');
       assert(/href="\/store\/(custom-design|returns)"/.test(html), url + ': must link a service page');
       assert(html.includes('/store/blog/'), url + ': must cross-link the journal');
+      // visual guide (owner 10.12: استرشادات فيديو أو صور حسب الملائم) — one
+      // honest figure per article, no invented facts, same-origin assets only
+      const fig = html.match(/<figure class="blog-figure[\s\S]*?<\/figure>/);
+      assert(fig, url + ': must ship a visual guide figure');
+      assert(!/MV-\d{4}-\d{3}/.test(fig[0]) && !/01[0125]\d{8}/.test(fig[0]), url + ': figure must not leak internal data');
+      if (p.slug === 'measurements-at-home') {
+        assert(html.includes('/brand/measurements-guide.mp4'), 'measurements guide must embed the real MAVI video');
+        const video = graph.find((n) => n['@type'] === 'VideoObject');
+        assert(video, 'measurements guide needs VideoObject JSON-LD');
+        assert.equal(video.duration, 'PT2M26S');
+        assert(String(video.thumbnailUrl).includes('/brand/measurements-poster.webp'), 'VideoObject thumbnail must be the real poster');
+      }
       // trailing-slash hygiene
       const slash = await fetch(base + url + '/', { redirect: 'manual' });
       assert.equal(slash.status, 301, url + '/ must 301');

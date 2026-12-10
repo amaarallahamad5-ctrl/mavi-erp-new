@@ -337,11 +337,16 @@ module.exports = function ({get, all}) {
     {loc:origin+'/store/returns',lastmod:appLast,changefreq:'monthly',priority:'0.7',img:null,title:null},
     {loc:origin+'/store/blog',lastmod:appLast,changefreq:'weekly',priority:'0.8',img:defaultOg,title:'مدونة MAVI — التفصيل والقماش والمقاسات'},
    ];
-   /* the journal: honest lastmod = the article's own publish date */
-   const blogUrls=BLOG_POSTS.map(p=>({
-    loc:blogUrl(p.slug),lastmod:p.date,changefreq:'monthly',priority:'0.7',
-    img:defaultOg,title:p.title+' — MAVI'
-   }));
+   /* the journal: honest lastmod = the article's own publish date, and an
+      honest image per article — the real video poster / a real catalogue
+      photo where the guide embeds one */
+   const winterPhoto=blogWinterPhotos()[0]||null;
+   const blogUrls=BLOG_POSTS.map(p=>{
+    let img=defaultOg;
+    if(p.slug==='measurements-at-home')img=origin+'/brand/measurements-poster.webp';
+    if(p.slug==='winter-occasion-dresses'&&winterPhoto)img=origin+winterPhoto.url;
+    return {loc:blogUrl(p.slug),lastmod:p.date,changefreq:'monthly',priority:'0.7',img,title:p.title+' — MAVI'};
+   });
    const productUrls=rows.map(s=>{const lastmodDate=String(s.created_at||'').slice(0,10)||null;
     const photoId=primaryPhoto.get(s.id);
     return {
@@ -522,9 +527,90 @@ module.exports = function ({get, all}) {
  footer a:hover{color:#d9b98c}
  .blog-404{max-width:760px;margin:40px auto 70px}
  @media (prefers-reduced-motion:reduce){.blog-card,.related-card,.back{transition:none}}
+ .blog-figure{margin:34px 0 10px;background:#fffdfa;border:1px solid #e8ded0;border-radius:16px;padding:clamp(18px,3vw,28px);box-shadow:0 1px 2px rgba(23,41,75,.05)}
+ .blog-figure figcaption{font-size:13.5px;font-weight:700;color:#8a6a45;margin-bottom:14px;padding-bottom:10px;border-bottom:1px dashed #e8ded0}
+ .fig-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:figstep}
+ .fig-steps li{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;column-gap:14px;row-gap:2px;align-items:center;background:#f9f4ec;border:1px solid #ece2d2;border-radius:12px;padding:13px 16px;counter-increment:figstep}
+ .fig-steps li::before{grid-row:1/3;content:counter(figstep,arabic-indic);width:44px;height:44px;border-radius:50%;background:#17294b;color:#fffdfa;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px}
+ .fig-steps li b{color:#17294b;font-size:15.5px}
+ .fig-steps li span{color:#59616a;font-size:13.5px}
+ .fig-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+ .fig-chip{background:#f9f4ec;border:1px solid #ece2d2;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:7px}
+ .fig-chip svg{width:24px;height:24px;color:#a3815c}
+ .fig-chip b{color:#17294b;font-size:14.5px;line-height:1.5}
+ .fig-chip span{color:#59616a;font-size:13px;line-height:1.7}
+ .fig-compare{display:grid;grid-template-columns:86px 1fr 1fr;gap:6px;font-size:13.5px}
+ .fig-compare>div{background:#f9f4ec;border:1px solid #ece2d2;border-radius:9px;padding:9px 12px;color:#333c47;line-height:1.7}
+ .fig-compare>.fig-h{background:#17294b;border-color:#17294b;color:#fffdfa;font-weight:800;text-align:center}
+ .fig-compare>.fig-k{background:#f2e7d8;color:#17294b;font-weight:800}
+ .fig-flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .fig-flow b{background:#f9f4ec;border:1px solid #ece2d2;border-radius:999px;padding:9px 15px;font-size:13.5px;color:#17294b;font-weight:700;white-space:nowrap}
+ .fig-flow b.fig-hot{background:#17294b;border-color:#17294b;color:#fffdfa}
+ .fig-flow i{color:#a3815c;font-style:normal;font-weight:800}
+ .fig-video video{width:100%;aspect-ratio:16/9;background:#121E48;border-radius:12px;display:block}
+ .fig-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,240px));gap:14px}
+ .fig-photo{display:block;text-decoration:none}
+ .fig-photo img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;border:1px solid #e8ded0;display:block;background:#f7f3ed}
+ .fig-photo span{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+ .fig-photo b{color:#17294b;font-size:15px}
+ .fig-photo i{font-style:normal;color:#59616a;font-size:13px}
+ .fig-photo:hover img{border-color:#c9a97a}
  @media(max-width:900px){.blog-list{grid-template-columns:repeat(2,1fr)}.related-grid{grid-template-columns:repeat(2,1fr)}}
- @media(max-width:640px){.blog-list{grid-template-columns:1fr}.related-grid{grid-template-columns:1fr}.blog-hero{padding:26px 22px;margin:12px 0 26px;border-radius:13px}.crumb{margin-top:14px}main{padding-top:20px}}
+ @media(max-width:640px){.blog-list{grid-template-columns:1fr}.related-grid{grid-template-columns:1fr}.blog-hero{padding:26px 22px;margin:12px 0 26px;border-radius:13px}.crumb{margin-top:14px}main{padding-top:20px}.fig-compare{font-size:12.5px;grid-template-columns:76px 1fr 1fr}.fig-compare>div{padding:7px 9px}.fig-steps li{padding:11px 12px}}
  </style>`;
+ /* ---- visual guides (owner 10.12: «استرشادات سواء فيديو او صور حسب
+    الملائم لكل منشور») -----------------------------------------------------
+    The SEO-suitability check run before building these:
+    - real MAVI video + real catalogue photos: suitable — real, same-origin
+      assets, eligible for video/image results, CSP never widens;
+    - HTML/CSS summaries instead of SVG text drawings: suitable — the Arabic
+      labels reflow and stay readable on every screen AND are real text
+      crawlers can index;
+    - rejected: AI-generated "dress" photos (not real MAVI pieces — breaks
+      the accuracy rule) and any third-party image (breaks the CSP rule).
+    Honesty contract: a figure restates ONLY facts already in the article's
+    own text (locked in test/store-blog.test.js: presence + leak scan). */
+ const figIcon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+ const IC_HANGER = 'M12 3a2 2 0 0 1 2 2c0 .9-.6 1.7-1.4 2L12 7.5V9m0 0l-8.5 6.4A1 1 0 0 0 4.1 17h15.8a1 1 0 0 0 .6-1.6L12 9z';
+ const IC_RULER = 'M3 9h18v6H3zM7 9v3m4-3v3m4-3v3m4-3v3';
+ const IC_SHIELD = 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4';
+ const IC_TRUCK = 'M1 8h13v8H1zM14 11h4l3 3v2h-7zM5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z';
+ const IC_TAG = 'M20 12l-8 8-9-9V4h7zM8 8h.01';
+ const IC_DROPLET = 'M12 3c3 3.5 6 6.5 6 10a6 6 0 1 1-12 0c0-3.5 3-6.5 6-10z';
+ const IC_IRON = 'M4 18h16c0-6-4-9-9-9H4v3h7c3 0 5 2 5 6zM4 12h4';
+ const IC_CAMERA = 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z';
+ /* Winter guide photos: real made+active styles whose fabric is a winter
+    fabric (velvet/wool/suede/knit per the article's own fabric list). If
+    the catalogue has none, the figure falls back to the fabric summary —
+    never a placeholder image. */
+ const blogWinterPhotos = () => {
+   try {
+     const rows = all(`SELECT s.id FROM styles s JOIN style_fabrics sf ON sf.style_id=s.id
+        WHERE s.active=1 AND s.type='made' AND (sf.name LIKE '%قطيف%' OR sf.name LIKE '%جوخ%' OR sf.name LIKE '%شمواه%' OR sf.name LIKE '%صوف%' OR sf.name LIKE '%تريكوه%')
+        GROUP BY s.id ORDER BY s.id LIMIT 2`) || [];
+     if (!rows.length) return [];
+     const photos = all('SELECT style_id,id FROM style_images ORDER BY is_primary DESC,id') || [];
+     const primary = new Map();
+     for (const ph of photos) if (!primary.has(ph.style_id)) primary.set(ph.style_id, ph.id);
+     const out = [];
+     for (const s of rows) { const pid = primary.get(s.id); if (pid) out.push({ styleId: s.id, url: '/api/catalogue/images/' + Number(pid) }); }
+     return out;
+   } catch (_) { return []; }
+ };
+ const BLOG_FIGURES = {
+   'made-to-measure-guide': () => `<figure class="blog-figure"><figcaption>ملخص بصري — من الفكرة للاستلام في ٤ خطوات</figcaption><ol class="fig-steps"><li><b>اختاري التصميم</b><span>موديل من الكتالوج أو صورة تصميمك من صفحة التصميم الخاص</span></li><li><b>سجّلي مقاساتك</b><span>بالسنتيمتر مرة واحدة في حسابك — الصدر والوسط والهيب والطول</span></li><li><b>المراجعة والعربون</b><span>بنأكد التفاصيل وتكلفة التوصيل قبل أي دفع</span></li><li><b>التنفيذ والاستلام</b><span>٥–١٤ يوم عمل وتوصيل لباب البيت في أي محافظة</span></li></ol></figure>`,
+   'measurements-at-home': () => `<figure class="blog-figure blog-figure-video"><figcaption>فيديو MAVI الإرشادي — دليل أخذ المقاسات بالمازورة في دقيقتين (٧ مقاسات أساسية)</figcaption><div class="fig-video"><video controls playsinline preload="none" poster="/brand/measurements-poster.webp"><source src="/brand/measurements-guide.mp4" type="video/mp4"></video></div></figure>`,
+   'dress-fabrics-guide': () => `<figure class="blog-figure"><figcaption>ملخص بصري — الخامات وأين تناسبك</figcaption><div class="fig-grid"><div class="fig-chip"><b>شيفون</b><span>خفيف منساب — مثالي للسهرة والصيف</span></div><div class="fig-chip"><b>ساتان</b><span>لمعة هادية — الاختيار الأول للمناسبات والخطوبة</span></div><div class="fig-chip"><b>مخمل</b><span>دفء وقوام وثبات — فساتين الشتاء</span></div><div class="fig-chip"><b>تول</b><span>الطبقات والتطريز تبان واضحة</span></div><div class="fig-chip"><b>كريب</b><span>عملي وثابت وقليل العناية — للقطع اللي بتتلبس كتير</span></div></div></figure>`,
+   'ready-made-vs-custom': () => `<figure class="blog-figure"><figcaption>ملخص بصري — الجاهز ولا التفصيل على المقاس؟</figcaption><div class="fig-compare"><div class="fig-h"></div><div class="fig-h">الجاهز</div><div class="fig-h">على المقاس</div><div class="fig-k">المقاس</div><div>مقاسات معيّنة S/M/L</div><div>مقاساتك بالسنتيمتر</div><div class="fig-k">الخامة</div><div>خامة الموديل فقط</div><div>تختاريها أنتِ أو تجيبي قماشك</div><div class="fig-k">الموعد</div><div>فوري</div><div>٥–١٤ يوم عمل بعد العربون</div><div class="fig-k">التعديلات</div><div>بسيطة والقصّة ثابتة</div><div>القصّة بتتبني على مقاسك</div></div></figure>`,
+   'care-after-delivery': () => `<figure class="blog-figure"><figcaption>ملخص بصري — روتين العناية بالفستان</figcaption><div class="fig-grid"><div class="fig-chip">${figIcon(IC_TAG)}<b>بطاقة العناية أولاً</b><span>هي اللي بتقول الغسيل والكي المناسبين لقماشك</span></div><div class="fig-chip">${figIcon(IC_DROPLET)}<b>غسيل حسب القماش</b><span>شيفون وساتان وتول: يدوي بارد أو تنظيف جاف</span></div><div class="fig-chip">${figIcon(IC_HANGER)}<b>تعليق واسع</b><span>علاقة مش متضيّقة، بعيد عن الشمس والرطوبة</span></div><div class="fig-chip">${figIcon(IC_IRON)}<b>كي منخفض من الداخل</b><span>وبخار خفيف من بعيد للساتان والشيفون</span></div></div></figure>`,
+   'ordering-process-timeline': () => `<figure class="blog-figure"><figcaption>ملخص بصري — الخطوات من الطلب للاستلام</figcaption><div class="fig-flow"><b>اختاري الموديل</b><i>←</i><b>سجّلي المقاسات</b><i>←</i><b>مراجعة وتكلفة التوصيل</b><i>←</i><b>تأكيد العربون</b><i>←</i><b class="fig-hot">التنفيذ ٥–١٤ يوم عمل</b><i>←</i><b>التوصيل والاستلام</b></div></figure>`,
+   'custom-design-from-photo': () => `<figure class="blog-figure"><figcaption>ملخص بصري — صورتك تبدأ منها القطعة</figcaption><ol class="fig-steps"><li><b>ارفعي لحد ١٠ صور</b><span>مع اللون والخامة والتعديلات اللي في بالك</span></li><li><b>سجّلي مقاساتك</b><span>بالسنتيمتر في حسابك — وفيديو دقيقتين بيوريكِ الطريقة</span></li><li><b>المراجعة والسعر</b><span>بنرجّعلكِ التعديلات والخامة والعرض — مفيش دفع قبل موافقتك</span></li><li><b>التنفيذ والتوصيل</b><span>٥–١٤ يوم عمل بعد العربون وتوصيل لكل محافظات مصر</span></li></ol></figure>`,
+   'winter-occasion-dresses': () => {
+     const w = blogWinterPhotos();
+     if (w.length) return `<figure class="blog-figure"><figcaption>موديلات من كتالوج MAVI بخامات الشتاء</figcaption><div class="fig-photos">${w.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img src="${p.url}" alt="موديل من كتالوج MAVI بخامة شتوية" loading="lazy"><span><b>تصفحي الموديل</b><i>واختاري خامته ولونه ومقاسك من صفحته</i></span></a>`).join('')}</div></figure>`;
+     return `<figure class="blog-figure"><figcaption>ملخص بصري — خامات الشتاء بالترتيب</figcaption><div class="fig-grid"><div class="fig-chip">${figIcon(IC_HANGER)}<b>مخمل — أول اختيار</b><span>دفء وقوام وثبات بيخلي القصّة الواسعة تبان مرتبة</span></div><div class="fig-chip">${figIcon(IC_TAG)}<b>كريب تقيل — عملي</b><span>سهل العناية وبيثبت شكله</span></div><div class="fig-chip">${figIcon(IC_CAMERA)}<b>ساتان بطبقات — للمسائيات</b><span>لو المكان مدفّأ — لمعة ودفء مع بعض</span></div></div></figure>`;
+   },
+ };
  r.get('/store/blog', (req, res, next) => {
    try {
      const cached = routerCache('blog_index', 30000, () => {
@@ -554,17 +640,28 @@ module.exports = function ({get, all}) {
        res.status(404);
        return res.send(page({ title: 'المقال غير متاح | MAVI', description: 'هذا المقال غير متاح حاليًا في مدونة MAVI.', url: missUrl, image: defaultOg, body: missBody, noindex: true, extraHead: blogHead }));
      }
-     const cached = routerCache('blog:' + post.slug, 30000, () => {
+       const cached = routerCache('blog:' + post.slug, 30000, () => {
        const url = blogUrl(post.slug);
        const faqHtml = post.faq && post.faq.length ? `<div class="box"><h2>أسئلة سريعة</h2>${post.faq.map((f) => `<p><b>${esc(f.q)}</b><br><span class="faq-a">${esc(f.a)}</span></p>`).join('')}</div>` : '';
        const others = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3)
          .map((p) => `<a class="related-card" href="/store/blog/${encodeURIComponent(p.slug)}"><strong>${esc(p.title)}</strong></a>`).join('');
-       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">${esc(post.title)}</span></nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><div class="publine"><span class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</span></div>${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       const figureHtml = BLOG_FIGURES[post.slug] ? BLOG_FIGURES[post.slug]() : '';
+       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">${esc(post.title)}</span></nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><div class="publine"><span class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</span></div>${figureHtml}${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       /* Real visuals referenced by the structured data, honest per post:
+          the measurement article embeds the real MAVI video (thumbnail =
+          its real poster), the winter guide may show real catalogue photos.
+          Everything stays same-origin. */
+       const postImages = [];
+       if (post.slug === 'measurements-at-home') postImages.push(origin + '/brand/measurements-poster.webp');
+       if (post.slug === 'winter-occasion-dresses') { for (const w of blogWinterPhotos()) postImages.push(origin + w.url); }
        const graph = [
-         { '@type': 'BlogPosting', '@id': url + '#post', mainEntityOfPage: url, headline: post.title, description: post.description, datePublished: post.date, dateModified: post.date, inLanguage: 'ar', articleSection: post.category, image: [defaultOg], author: { '@type': 'Organization', name: 'MAVI', url: origin + '/store/' }, publisher: { '@id': origin + '/store/#store' } },
+         { '@type': 'BlogPosting', '@id': url + '#post', mainEntityOfPage: url, headline: post.title, description: post.description, datePublished: post.date, dateModified: post.date, inLanguage: 'ar', articleSection: post.category, image: [defaultOg, ...postImages], author: { '@type': 'Organization', name: 'MAVI', url: origin + '/store/' }, publisher: { '@id': origin + '/store/#store' } },
          { '@type': 'WebPage', '@id': url + '#webpage', url, name: post.title, description: post.description, inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' }, breadcrumb: { '@id': url + '#breadcrumb' } },
          { '@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'المتجر', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'المدونة', item: origin + '/store/blog' }, { '@type': 'ListItem', position: 3, name: post.title, item: url } ] },
        ];
+       /* Same video entity the storefront declares (name/duration/uploadDate
+          copied verbatim from there) — one consistent fact set for Google. */
+       if (post.slug === 'measurements-at-home') graph.push({ '@type': 'VideoObject', '@id': url + '#video', name: 'دليل أخذ المقاسات الصحيحة لتفصيل الفساتين من MAVI', description: 'شرح مصور باللهجة المصرية لطريقة أخذ 7 مقاسات بالمازورة لتفصيل الفساتين في MAVI خلال دقيقتين.', thumbnailUrl: origin + '/brand/measurements-poster.webp', contentUrl: origin + '/brand/measurements-guide.mp4', uploadDate: '2026-11-02T00:00:00+02:00', duration: 'PT2M26S', inLanguage: 'ar' });
        if (post.faq && post.faq.length) graph.push({ '@type': 'FAQPage', '@id': url + '#faq', mainEntity: post.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
        return page({ title: post.title + ' | MAVI', description: post.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph }, extraHead: blogHead });
      });
