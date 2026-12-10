@@ -230,6 +230,62 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert(sm.includes('/store/blog<'), 'sitemap must list the index');
     for (const p of POSTS) assert(sm.includes('/store/blog/' + p.slug + '<'), 'sitemap missing ' + p.slug);
 
+    // --- English journal (owner 10.12: «طبعا اعمل الصح») --------------------
+    {
+      const enIdx = await fetch(base + '/en/store/blog');
+      assert.equal(enIdx.status, 200);
+      const enIdxHtml = await enIdx.text();
+      assert(enIdxHtml.includes('<html lang="en" dir="ltr">'), 'EN index must be lang=en, dir=ltr');
+      assert(enIdxHtml.includes('<link rel="canonical" href="' + "https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run" + '/en/store/blog">'), 'EN index self-canonical');
+      assert.equal((enIdxHtml.match(/rel="alternate" hreflang=/g) || []).length, 3, 'EN index must ship the hreflang trio (ar-EG/en/x-default)');
+      assert(enIdxHtml.includes('og:locale" content="en_US"'), 'EN index og:locale en_US');
+      const enIdxLd = JSON.parse(enIdxHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+      const enIdxTypes = enIdxLd['@graph'].map((n) => n['@type']);
+      assert(enIdxTypes.includes('Blog') && enIdxTypes.includes('ItemList') && enIdxTypes.includes('BreadcrumbList'), 'EN index JSON-LD entities');
+      for (const p of POSTS) assert(enIdxHtml.includes('/en/store/blog/' + p.slug), 'EN index missing card: ' + p.slug);
+      for (const p of POSTS) assert(enIdxHtml.includes(p.enFull.title), 'EN index missing EN title: ' + p.slug);
+      for (const p of POSTS) {
+        const r = await fetch(base + '/en/store/blog/' + p.slug);
+        assert.equal(r.status, 200, 'EN ' + p.slug + ' must render');
+        const h = await r.text();
+        assert(h.includes('<html lang="en" dir="ltr">'), 'EN ' + p.slug + ' must be lang=en');
+        assert(h.includes(`<link rel="canonical" href="${"https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run"}/en/store/blog/${p.slug}">`), 'EN ' + p.slug + ' self-canonical');
+        assert.equal((h.match(/rel="alternate" hreflang=/g) || []).length, 3, 'EN ' + p.slug + ' hreflang trio');
+        assert(h.includes('<h1>' + p.enFull.title + '</h1>'), 'EN ' + p.slug + ' h1 must be the EN title');
+        assert(h.includes('note-en') && h.includes('النسخة العربية'), 'EN ' + p.slug + ' must cross-link the Arabic original');
+        const eld = JSON.parse(h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+        const eg = eld['@graph'];
+        const epost = eg.find((n) => n['@type'] === 'BlogPosting');
+        assert.equal(epost.headline, p.enFull.title, 'EN ' + p.slug + ' BlogPosting headline');
+        assert.equal(epost.inLanguage, 'en', 'EN ' + p.slug + ' inLanguage en');
+        assert(eg.some((n) => n['@type'] === 'FAQPage'), 'EN ' + p.slug + ' FAQPage');
+        assert(eg.some((n) => n['@type'] === 'BreadcrumbList'), 'EN ' + p.slug + ' BreadcrumbList');
+        const fig = h.match(/<figure class="blog-figure[\s\S]*?<\/figure>/);
+        assert(fig, 'EN ' + p.slug + ' must ship its visual guide');
+        assert(!/MV-\d{4}-\d{3}/.test(fig[0]) && !/01[0125]\d{8}/.test(fig[0]), 'EN ' + p.slug + ' figure must not leak internal data');
+        const slash = await fetch(base + '/en/store/blog/' + p.slug + '/', { redirect: 'manual' });
+        assert.equal(slash.status, 301, 'EN ' + p.slug + '/ must 301');
+      }
+      const enMiss = await fetch(base + '/en/store/blog/not-a-post');
+      assert.equal(enMiss.status, 404, 'EN unknown slug must 404');
+      assert((await enMiss.text()).includes('noindex'), 'EN 404 must be noindex');
+      // AR pages carry the hreflang trio + the EN cross-link
+      assert.equal((idxHtml.match(/rel="alternate" hreflang=/g) || []).length, 3, 'AR index must ship the hreflang trio');
+      const arArt = await (await fetch(base + '/store/blog/' + POSTS[0].slug)).text();
+      assert.equal((arArt.match(/rel="alternate" hreflang=/g) || []).length, 3, 'AR article must ship the hreflang trio');
+      assert(arArt.includes('/en/store/blog/' + POSTS[0].slug), 'AR article must cross-link its EN version');
+      // discovery: sitemap alternates + robots + llms + IndexNow
+      assert(sm.includes('/en/store/blog<'), 'sitemap must list the EN index');
+      for (const p of POSTS) assert(sm.includes('/en/store/blog/' + p.slug + '<'), 'sitemap missing EN ' + p.slug);
+      assert(sm.includes('xhtml:link'), 'sitemap must carry hreflang alternates');
+      const robots2 = fs.readFileSync(path.join(ROOT, 'public', 'robots.txt'), 'utf8');
+      assert(robots2.includes('Allow: /en/store/blog'), 'robots must allow the EN journal');
+      const llms2 = fs.readFileSync(path.join(ROOT, 'public', 'llms.txt'), 'utf8');
+      assert(llms2.includes('/en/store/blog'), 'llms.txt must expose the EN journal');
+      const serverSrc2 = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
+      assert(serverSrc2.includes("'/en/store/blog'"), 'IndexNow must ping /en/store/blog');
+    }
+
     const robots = fs.readFileSync(path.join(ROOT, 'public', 'robots.txt'), 'utf8');
     assert(robots.includes('Allow: /store/blog'), 'robots must allow the journal');
 
