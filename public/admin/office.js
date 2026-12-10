@@ -3236,7 +3236,8 @@
       const idea = data.idea;
       const previous = Array.isArray(data.previous) ? data.previous : [];
       const engineLine = idea.source === 'ai'
-        ? `<div id="of-fahmy-engine" class="of-status ok">✅ فكرة النهاردة اتحضرت ببحث ذكي على بيانات النظام الحقيقية${idea.ai_model ? ` <small>(محرك البحث: ${esc(idea.ai_model)})</small>` : ''}</div>`
+        ? `<div id="of-fahmy-engine" class="of-status ok">✅ فكرة النهاردة اتحضرت ببحث ذكي على بيانات النظام الحقيقية${idea.ai_model ? ` <small>(محرك البحث: ${esc(idea.ai_model)})</small>` : ''}
+           <div class="of-status-actions" style="margin-top:6px"><button type="button" class="btn sm" onclick="officeFahmyNewIdea()">🔁 فكّر في فكرة جديدة لليوم</button></div></div>`
         : (() => {
             const st = data.ai_status;
             const reason = st && !st.ok && st.error_ar ? `<br><small>آخر محاولة بحث ذكي فشلت — السبب: ${esc(st.error_ar)}</small>` : '';
@@ -4003,6 +4004,15 @@
       toast((err && err.message) || 'تعذر إعادة المحاولة');
     }
     await window.officeOpenFahmyModal();
+  };
+
+  /* «فكّر في فكرة جديدة لليوم» — the AI idea is replaced WHOLESALE (post +
+     ad + creative + photo). One confirm first: today's card disappears. */
+  window.officeFahmyNewIdea = async function () {
+    if (!isOwner()) return;
+    const ok = confirm('الفكرة الحالية لليوم (البوست والإعلان والصورة) هتتمسح بالكامل ويعملها فهمي من جديد — متأكدة؟');
+    if (!ok) return;
+    return window.officeFahmyRetryAi();
   };
 
   window.officeMarkFahmyRead = async function () {

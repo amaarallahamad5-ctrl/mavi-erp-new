@@ -68,6 +68,19 @@ test('Fahmy kit: schema, builders, calm UI surface, anti-repetition rotation', (
   assert.ok(faSrc.includes('budget_egp') && orSrc.includes('budget_egp'), 'both engines are asked for the full ad details');
   assert.ok(faSrc.includes('avoid_recent_topics') && orSrc.includes('avoid_recent_topics'), 'both engines receive the recent-topic no-repeat list');
 
+  // kit coherence (owner 10.12: a CARE post shipped with a channel photo +
+  // a bestsellers headline): the idea's own COPY picks the family, in the
+  // spec builders AND in the photo generator
+  assert.ok(src.includes('TEXT_FAMILY_SIGNALS') && src.includes('familyFromText'), 'the copy decides the kit family');
+  assert.ok(ciSrc.includes('TEXT_FAMILY_SIGNALS'), 'the photo scene follows the post subject too');
+  // «إعادة البحث» must really rebuild: today's card + photo drop, AI runs again
+  const routesSrc = fs.readFileSync(path.join(ROOT, 'src/office-routes.js'), 'utf8');
+  assert.ok(routesSrc.includes('dropTodayIdea'), 'retry-ai drops today\'s card so a NEW idea is generated');
+  assert.ok(ciSrc.includes('clearCreativeImage'), 'the day photo is dropped with the card');
+  // writing quality (owner 10.12: «بيفكر بطريقة رجعيه جدا ومش كادمي»)
+  assert.ok(faSrc.includes('جودة الكتابة') && orSrc.includes('جودة الكتابة'), 'both engines carry the modern writing-quality standard');
+  assert.ok(src.includes('بعد الاستلام، العناية بسيطة وتكفي'), 'the care headline reads as care, not as bestsellers');
+
   // anti-repetition unit: a topic used today is skipped on the next pick
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mavi-kit-unit-'));
   const dbPath = path.join(tmpDir, 'kit.db');
@@ -89,6 +102,18 @@ assert.notStrictEqual(pickB.topic, pickA.topic, 'a topic already used today is s
 const steer = F.dailySteer('2026-12-09', ['t1','t2','t3','t4','t5','t6','t7','t8'], ['late_promises']);
 assert.strictEqual(steer.avoid.length, 7, 'seven recent titles ride along as the no-repeat list');
 assert.deepStrictEqual(steer.topics, ['late_promises'], 'recent topic keys ride along too');
+// the idea's own copy picks the kit family — a care post must never ship
+// with a channel photo/headline (owner complaint 10.12)
+const careRow = { topic: 'ai_research', plan_kind: 'channel',
+  title_ar: 'حملة: عناية بفستانك بعد الاستلام',
+  post_ar: 'بعد الاستلام راجعي بطاقة العناية وعلقي الفستان على علاقة مناسبة بعيدًا عن الشمس.',
+  steps_json: '[]' };
+assert.strictEqual(F.familyFor(careRow), 'care', 'the copy decides the family, not the plan kind');
+const campRow = { topic: 'ai_research', plan_kind: 'channel',
+  title_ar: 'حملة إعلان مدفوع',
+  post_ar: 'نشتغل حملة إعلان مدفوع على فيسبوك هذا الأسبوع بميزانية محدودة.',
+  steps_json: '[]' };
+assert.strictEqual(F.familyFor(campRow), 'channel', 'a true campaign still maps to channel');
 console.log('KIT-UNIT-OK');
 `;
   const unit = spawnSync(process.execPath, ['-e', script], { cwd: ROOT, encoding: 'utf8', env: { ...process.env } });

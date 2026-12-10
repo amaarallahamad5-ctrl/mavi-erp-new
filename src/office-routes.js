@@ -400,6 +400,9 @@ router.post('/fahmy/retry-ai', A.requireOwner, async (req, res) => {
     const actor = actorFromRequest(req);
     assertExactBody(req.body || {}, []);
     OfficeFahmy.resetAiThrottle();
+    // «إعادة البحث» means a NEW idea: drop today's card + photo first, or a
+    // stored source='ai' row would make this button a silent no-op
+    OfficeFahmy.dropTodayIdea();
     const idea = await OfficeFahmy.ensureTodayIdea();
     auditOfficeAi(actor, 'fahmy_ai_retry');
     res.json({ ok: true, idea, ai_status: OfficeFahmy.aiStatusSummary() });

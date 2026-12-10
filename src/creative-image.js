@@ -105,6 +105,30 @@ const QWEN_LIGHT = [
 /* the same angle mapping فهمي's kit copy uses (kept local on purpose: this
    module must not require ./office-fahmy, which requires THIS module) */
 const PLAN_FAMILY = { ops: 'ops', loyalty: 'care', channel: 'channel', design: 'arrivals', content: 'arrivals', market: 'arrivals' };
+/* owner complaint 10.12: an ai_research idea has no topic of its own — its
+   subject lives in the copy (a CARE post shipped with a boutique-window
+   photo). The idea's own text decides the photo's scene first; the day's
+   plan kind is only the fallback. Same ordered signals as office-fahmy
+   (duplicated here on purpose — no circular require). */
+const TEXT_FAMILY_SIGNALS = [
+  ['care', /عناية|بطاقة العناية|رش العطر|علقي الفستان|بعد الاستلام|غسيل|احفظيه|العناية بالفستان/],
+  ['delivery', /موعد التسليم|تسليم|توصيل|شحن|استلمت/],
+  ['custom', /تصميمك|تصميم خاص|ابعتيلنا تصميم|ابعتي التصميم|من رسمة|صورة تصميم/],
+  ['season', /موسم|شتاء|صيف|رمضان|أعياد|مناسبة كبيرة|جوازات/],
+  ['arrivals', /وصل حديثًا|وصل جديد|أحدث|تشكيلة جديدة|قطع جديدة|جديد MAVI/],
+  ['ops', /طلبات متأخرة|مخزون|فواتير|عمليات|متأخرة عن الموعد/],
+  ['channel', /فيسبوك|إنستجرام|حملة|ترويج|قناة|محتوى|إعلان مدفوع/],
+];
+function familyFromText(row) {
+  if (!row) return null;
+  let steps = [];
+  try { steps = JSON.parse(row.steps_json || '[]'); } catch (_) { steps = []; }
+  const text = [row.title_ar, row.post_ar, row.body_ar, row.analysis_ar, (Array.isArray(steps) ? steps : []).join(' ')]
+    .filter(Boolean).join(' ');
+  if (!text) return null;
+  for (const [fam, re] of TEXT_FAMILY_SIGNALS) if (re.test(text)) return fam;
+  return null;
+}
 function familyOf(row) {
   const t = row && row.topic;
   if (t && t !== 'ai_research') {
@@ -116,7 +140,7 @@ function familyOf(row) {
     if (t === 'season_push') return 'season';
     return 'arrivals';
   }
-  return PLAN_FAMILY[(row && row.plan_kind) || ''] || 'arrivals';
+  return familyFromText(row) || PLAN_FAMILY[(row && row.plan_kind) || ''] || 'arrivals';
 }
 
 function dayIndex(day) {
@@ -406,6 +430,19 @@ function ensureCreativeImage(day, row) {
   return job;
 }
 
+/* the owner drops today's kit to get a NEW one — the photo goes too, so the
+   next fetch regenerates a scene that matches the NEW post's subject */
+function clearCreativeImage(day) {
+  if (!DAY_RE.test(String(day || ''))) return false;
+  let touched = false;
+  for (const provider of ['qwen', 'pollinations']) {
+    try { fs.unlinkSync(cacheFileFor(day, provider)); touched = true; } catch (_) { /* not there */ }
+  }
+  try { ensurePhotoTable(); dbRun('DELETE FROM fahmy_photos WHERE day = ?', day); touched = true; } catch (_) { /* no table/row */ }
+  try { fs.unlinkSync(qwenFailedFile(day)); } catch (_) { /* allow a fresh key attempt */ }
+  return touched;
+}
+
 const pub = express.Router();
 pub.get('/:file', async (req, res) => {
   const m = FILE_RE.exec(String(req.params.file || ''));
@@ -445,4 +482,4 @@ pub.get('/:file', async (req, res) => {
   res.sendFile(out.file);
 });
 
-module.exports = { CREATIVE_PREFIX, creativeImageUrl, ensureCreativeImage, pub };
+module.exports = { CREATIVE_PREFIX, creativeImageUrl, ensureCreativeImage, clearCreativeImage, pub };

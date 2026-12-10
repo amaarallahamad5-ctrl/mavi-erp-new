@@ -555,13 +555,37 @@ function topicFamily(topic) {
 }
 
 /* the family behind a stored row: real topic keys map directly; an AI idea
-   (topic 'ai_research') maps through the day's plan kind so its kit copy
-   still matches the angle فهمي chose that day */
+   (topic 'ai_research') has NO topic of its own — its subject lives in the
+   copy it wrote (owner complaint 10.12: a CARE post shipped with a
+   boutique-window photo and a bestsellers headline), so the idea's own TEXT
+   decides the family first and the day's plan kind is only the fallback. */
 const PLAN_FAMILY = { ops: 'ops', loyalty: 'care', channel: 'channel', design: 'arrivals', content: 'arrivals', market: 'arrivals' };
+/* ordered signals: the most kit-specific subject wins — a campaign post
+   ABOUT garment care must read as care even though every plan mentions
+   فيسبوك/حملة (channel words appear in almost every AI plan) */
+const TEXT_FAMILY_SIGNALS = [
+  ['care', /عناية|بطاقة العناية|رش العطر|علقي الفستان|بعد الاستلام|غسيل|احفظيه|العناية بالفستان/],
+  ['delivery', /موعد التسليم|تسليم|توصيل|شحن|استلمت/],
+  ['custom', /تصميمك|تصميم خاص|ابعتيلنا تصميم|ابعتي التصميم|من رسمة|صورة تصميم/],
+  ['season', /موسم|شتاء|صيف|رمضان|أعياد|مناسبة كبيرة|جوازات/],
+  ['arrivals', /وصل حديثًا|وصل جديد|أحدث|تشكيلة جديدة|قطع جديدة|جديد MAVI/],
+  ['ops', /طلبات متأخرة|مخزون|فواتير|عمليات|متأخرة عن الموعد/],
+  ['channel', /فيسبوك|إنستجرام|حملة|ترويج|قناة|محتوى|إعلان مدفوع/],
+];
+function familyFromText(row) {
+  if (!row) return null;
+  let steps = [];
+  try { steps = JSON.parse(row.steps_json || '[]'); } catch (_) { steps = []; }
+  const text = [row.title_ar, row.post_ar, row.body_ar, row.analysis_ar, (Array.isArray(steps) ? steps : []).join(' ')]
+    .filter(Boolean).join(' ');
+  if (!text) return null;
+  for (const [fam, re] of TEXT_FAMILY_SIGNALS) if (re.test(text)) return fam;
+  return null;
+}
 function familyFor(row) {
   const t = row && row.topic;
   if (t && t !== 'ai_research') return topicFamily(t);
-  return PLAN_FAMILY[(row && row.plan_kind) || ''] || 'arrivals';
+  return familyFromText(row) || PLAN_FAMILY[(row && row.plan_kind) || ''] || 'arrivals';
 }
 
 /* public-safe headline variants per angle — picked by day number so two days
@@ -845,7 +869,7 @@ function normalizeImageSpec(raw) {
    never repeats the ad's headline word for word (they sit side by side) */
 const IMAGE_HEADLINES = {
   ops: ['القص بيبدأ بعد المقاسات والموعد', 'خيط بخيط لحد ما يوصلك الفستان'],
-  care: ['صورتك تبقى جزء من صفحة الموديل', 'جربي وارجعي بصوتك على صفحتنا'],
+  care: ['بعد الاستلام، العناية بسيطة وتكفي', 'صورتك تبقى جزء من صفحة الموديل'],
   delivery: ['جاهزة ومستنية صاحبتها دلوقتي', 'باقي التفاصيل علينا'],
   custom: ['من رسمة لفستان على مقاسك', 'ابعتي التصميم ونبدأ بالقص'],
   channel: ['الأكثر طلبًا هذا الأسبوع', 'القطع اللي بتجي أكتر'],
@@ -1160,6 +1184,17 @@ function localIdeaForDay(day) {
     post, JSON.stringify(ad || {}), JSON.stringify(img || {}), KIT_REV
   );
   return get('SELECT * FROM fahmy_ideas WHERE day = ?', day);
+}
+
+/* the owner's «إعادة البحث» must actually produce a NEW idea: today's card
+   (post, ad, creative) and the day's photo are dropped, then the AI chain
+   runs from scratch — before this, a source='ai' row made retry-ai a no-op
+   and she kept seeing the same kit all day (complaint 10.12). */
+function dropTodayIdea() {
+  const day = todayKey();
+  try { run('DELETE FROM fahmy_ideas WHERE day = ?', day); } catch (_) { /* rebuilt below anyway */ }
+  try { require('./creative-image').clearCreativeImage(day); } catch (_) { /* photo regenerates on next fetch */ }
+  return day;
 }
 
 async function ensureTodayIdea(options = {}) {
@@ -1796,7 +1831,7 @@ function markRead(day) {
   return rowToIdea(get('SELECT * FROM fahmy_ideas WHERE day = ?', d));
 }
 
-module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, topicsFromBrief, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, buildLocalPost, buildLocalAd, buildImageSpecForIdea, normalizeImageSpec, postStyleForDay, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting, geoWatchStatus, runGeoWatchOnce, markGeoWatchSeen, startGeoWatcher, readyPosts, outreachDrafts,
+module.exports = { ensureTodayIdea, listRecent, markRead, todayKey, collectBrief, buildIdeaForDay, topicsFromBrief, sanitizeBriefForAi, briefFacts, tryAiIdea, dailySteer, buildLocalPost, buildLocalAd, buildImageSpecForIdea, normalizeImageSpec, postStyleForDay, aiStatusSummary, toggleExecStep, resetExec, financeBrief, collectFinanceBrief, geoAudit, bestPosting, geoWatchStatus, runGeoWatchOnce, markGeoWatchSeen, startGeoWatcher, readyPosts, outreachDrafts, dropTodayIdea, familyFor,
   /* reset the upgrade throttle: called right after the owner saves a research
      key so today's local idea upgrades immediately; also used by tests */
   resetAiThrottle() { FAHMY_AI_LAST_FAIL = 0; fahmyAiInflight = null; },
