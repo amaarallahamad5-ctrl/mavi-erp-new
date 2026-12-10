@@ -43,6 +43,11 @@ const server = app.listen(0, '127.0.0.1', async () => {
         assert(!/MV-\d{4}-\d{3}/.test(s.html), p.slug + ': order code leaked');
         assert(!/01[0125]\d{8}/.test(s.html), p.slug + ': customer phone leaked');
         assert(!/ماڤي/.test(s.html), p.slug + ': brand must stay MAVI');
+      // English reader summary (owner 10.12: كل الصفحات بالإنجليزي، كلام آدمي):
+      // honest, human-toned, derived from the article's own facts
+      assert(typeof p.en === 'string' && p.en.length >= 120 && p.en.length <= 400,
+        p.slug + ': en summary missing or out of bounds');
+      assert(!/[تج]/.test(p.en.slice(0, 5)), p.slug + ': en summary must be English');
       }
       assert(Array.isArray(p.faq) && p.faq.length >= 2, p.slug + ' needs >=2 FAQs');
       // hub, not island: every article links home + a service page
@@ -68,6 +73,9 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert(idxHtml.includes('/assets/fonts/noto-kufi-arabic.css'), 'index must load the brand font Noto Kufi Arabic');
     assert(idxHtml.includes('blog-hero'), 'index must have the journal hero');
     assert(idxHtml.includes('aria-label="مسار الصفحة"'), 'index must show a visible breadcrumb');
+    // English reader panel (owner 10.12)
+    assert(idxHtml.includes('note-en') && idxHtml.includes('lang="en" dir="ltr"'), 'index must ship the English in-brief panel');
+    assert(idxHtml.includes('IN BRIEF — FOR OUR ENGLISH READERS'), 'the English panel heading must be present');
 
     // --- every article ----------------------------------------------------
     for (const p of POSTS) {
@@ -82,7 +90,7 @@ const server = app.listen(0, '127.0.0.1', async () => {
       assert(html.includes('<h1>' + p.title.replace(/&/g, '&amp;') + '</h1>'), url + ': h1 must be the title');
       assert(html.includes('/assets/fonts/noto-kufi-arabic.css'), url + ': must load the brand font Noto Kufi Arabic');
       assert(html.includes('aria-label="مسار الصفحة"'), url + ': must show a visible breadcrumb');
-      // JSON-LD: BlogPosting + Breadcrumb + FAQ, all parseable
+      assert(html.includes('note-en') && html.includes(p.en.slice(0, 40)), url + ': must ship the English in-brief panel');      // JSON-LD: BlogPosting + Breadcrumb + FAQ, all parseable
       const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
       assert(m, url + ': missing JSON-LD');
       const graph = JSON.parse(m[1])['@graph'];
@@ -181,6 +189,8 @@ const server = app.listen(0, '127.0.0.1', async () => {
         assert(prodHtml.includes('gallery-extra one'), 'a single extra photo must fill one clean column');
         const prodCol = JSON.stringify(prodLd['@graph'].find((n) => n['@type'] === 'Product').material || '');
         assert(prodCol.includes('قطيفه'), 'JSON-LD material must stay derived from the live fabric rows');
+        assert(prodHtml.includes('note-en') && prodHtml.includes('MADE TO MEASURE, IN ENGLISH'),
+          'product page must ship the English note for English readers');
       } finally { server2.close(); }
     }
 
@@ -203,6 +213,16 @@ const server = app.listen(0, '127.0.0.1', async () => {
         assert(retTypes.includes(t), 'returns JSON-LD must keep ' + t);
       const pol = retLd['@graph'].find((n) => n['@type'] === 'MerchantReturnPolicy');
       assert.equal(pol.merchantReturnDays, 14, 'return-window fact must stay untouched');
+    }
+
+    // --- custom-design page ships its English panel ------------------------
+    {
+      const cdRes = await fetch(base + '/store/custom-design');
+      assert.equal(cdRes.status, 200);
+      const cdHtml = await cdRes.text();
+      assert(cdHtml.includes('note-en') && cdHtml.includes('CUSTOM DESIGN — IN ENGLISH'),
+        'custom-design page must ship the English panel');
+      assert(cdHtml.includes('5–14 working days'), 'the English panel must state the real lead time');
     }
 
     // --- discovery: sitemap + robots + llms --------------------------------
