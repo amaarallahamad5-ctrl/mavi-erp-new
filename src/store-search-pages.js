@@ -393,7 +393,8 @@ module.exports = function ({get, all}) {
    }
    const relatedCards=related.map(item=>{const photoId=relPhotoMap.get(item.id);return `<a class="related-card" href="${esc(productPath(item.id))}">${photoId?`<img loading="lazy" decoding="async" src="/api/catalogue/images/${Number(photoId)}" alt="${esc(item.name)} من MAVI">`:''}<strong>${esc(item.name)}</strong><span>${esc(Number(item.sale_price??item.price).toLocaleString('en-US'))} جنيه</span></a>`}).join('');
    const extraImages=images.slice(1).map((im,i)=>`<img loading="lazy" decoding="async" src="/api/catalogue/images/${Number(im.id)}" alt="${name} من MAVI — صورة ${i+2}">`).join('');
-   const body=productCss+`<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here" aria-current="page">${name}</span></nav><div class="grid"><div class="photo"><img src="${esc(src)}" alt="${name} من MAVI" fetchpriority="high">${extraImages?`<div class="gallery-extra" aria-label="صور إضافية للموديل">${extraImages}</div>`:''}</div><div><span class="eyebrow">MAVI · MADE FOR YOU</span><h1>${name}</h1>${note?`<p class="intro">${note}</p>`:''}<p class="price">${esc(price.toLocaleString('en-US'))} جنيه</p><p class="intro">السعر قبل التوصيل. بنراجع تكلفة التوصيل وتفاصيل الطلب معاكِ حسب المحافظة قبل تأكيد الحجز ودفع العربون.</p>${fabrics.length?`<div class="box"><h2>الخامات</h2><p>${fabrics.map(esc).join('، ')}</p></div>`:''}${colours.length?`<div class="box"><h2>الألوان المتاحة</h2><p>${colours.map(esc).join('، ')}</p></div>`:''}<p class="intro">الألوان للمعاينة وقد تختلف عن لون القماش الفعلي. اتواصلي معانا لتأكيد التفاصيل.</p><div class="buttons"><a class="button" href="/store/?product=${encodeURIComponent(p.id)}">اختاري التفاصيل واطلبي</a><a class="button alt" href="/store/">تصفحي المجموعة</a></div><div class="box"><h2>خطوات طلبك</h2><ol class="details-list"><li>اختاري تفاصيل الموديل وسجّلي مقاساتك.</li><li>ابعتي الطلب، ونراجع معاكِ التفاصيل وتكلفة التوصيل قبل تأكيد الحجز والعربون.</li><li>تابعي حالة التنفيذ من «طلباتي» بعد تأكيد الطلب.</li></ol><a href="/store/returns">اقرأي سياسة الإصلاح والاسترجاع</a></div></div></div>${relatedCards?`<section class="related" aria-labelledby="related-title"><h2 id="related-title">اكتشفي موديلات تانية</h2><div class="related-grid">${relatedCards}</div></section>`:''}`;
+   const extraCount=images.length-1;
+   const body=productCss+`<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here" aria-current="page">${name}</span></nav><div class="grid"><div class="photo"><img src="${esc(src)}" alt="${name} من MAVI" fetchpriority="high">${extraImages?`<div class="gallery-extra${extraCount===1?' one':''}" aria-label="صور إضافية للموديل">${extraImages}</div>`:''}</div><div><span class="eyebrow">MAVI · MADE FOR YOU</span><h1>${name}</h1>${note?`<p class="intro">${note}</p>`:''}<p class="price">${esc(price.toLocaleString('en-US'))} جنيه</p><p class="intro ship-note">السعر قبل التوصيل. بنراجع تكلفة التوصيل وتفاصيل الطلب معاكِ حسب المحافظة قبل تأكيد الحجز ودفع العربون.</p>${fabrics.length?`<div class="box"><h2>الخامات</h2><div class="val-chips">${fabrics.map((f)=>`<span class="chip">${esc(f)}</span>`).join('')}</div></div>`:''}${colours.length?`<div class="box"><h2>الألوان المتاحة</h2><div class="val-chips">${colours.map((c)=>`<span class="chip">${esc(c)}</span>`).join('')}</div></div>`:''}<p class="intro fine">الألوان للمعاينة وقد تختلف عن لون القماش الفعلي. اتواصلي معانا لتأكيد التفاصيل.</p><div class="buttons"><a class="button" href="/store/?product=${encodeURIComponent(p.id)}">اختاري التفاصيل واطلبي</a><a class="button alt" href="/store/">تصفحي المجموعة</a></div><div class="box"><h2>خطوات طلبك</h2><ol class="details-list"><li>اختاري تفاصيل الموديل وسجّلي مقاساتك.</li><li>ابعتي الطلب، ونراجع معاكِ التفاصيل وتكلفة التوصيل قبل تأكيد الحجز والعربون.</li><li>تابعي حالة التنفيذ من «طلباتي» بعد تأكيد الطلب.</li></ol><a href="/store/returns">اقرأي سياسة الإصلاح والاسترجاع</a></div></div></div>${relatedCards?`<section class="related" aria-labelledby="related-title"><h2 id="related-title">اكتشفي موديلات تانية</h2><div class="related-grid">${relatedCards}</div></section>`:''}`;
    const productUrl=origin+productPath(p.id);
    const priceValidUntil=new Date(Date.now()+365*864e5).toISOString().slice(0,10);
     const productLd={'@type':'Product',name:p.name,description,sku:p.id,url:productUrl,category:'ملابس نسائية — تفصيل على المقاس',brand:{'@type':'Brand',name:'MAVI'},hasMerchantReturnPolicy:{'@id':origin+'/store/returns#policy'},offers:{'@type':'Offer',url:productUrl,price:price,priceCurrency:'EGP',availability:'https://schema.org/MadeToOrder',itemCondition:'https://schema.org/NewCondition',priceValidUntil:priceValidUntil,seller:{'@id':origin+'/store/#store'}}};
@@ -568,15 +569,26 @@ module.exports = function ({get, all}) {
  /* Product page («اكتشفي لكل فستان») — same brand shell, product-specific
     parts. SEO untouched: canonical/JSON-LD (Product/EGP/MadeToOrder +
     Breadcrumb + full image list)/og rules all stay; the visible changes are
-    typography (Noto Kufi Arabic), the styled breadcrumb and cards/buttons. */
+    typography (Noto Kufi Arabic), the styled breadcrumb and cards/buttons.
+    Owner 10.12 polish: compact labelled value-chip boxes (fabrics/colours
+    as chips like the journal), and a lone extra photo fills one clean
+    column instead of hanging beside an empty grid cell. */
  const productCss = `<style>${brandShellCss}
  .photo{background:#fffdfa;border:1px solid #e8ded0;border-radius:16px;padding:clamp(16px,3vw,26px);box-shadow:0 1px 2px rgba(23,41,75,.05)}
  .photo img{border-radius:10px}
- .gallery-extra img{border-radius:10px}
+ .gallery-extra{margin-top:14px}
+ .gallery-extra.one{grid-template-columns:1fr}
+ .gallery-extra.one img{height:400px}
  .eyebrow{font-weight:700}
  h1{font-weight:800;font-size:clamp(27px,4vw,38px);line-height:1.55}
  .intro{font-size:15.5px;line-height:1.9;color:#42506b}
- .price{color:#17294b;font-weight:800;font-size:29px;letter-spacing:.02em}
+ .ship-note{font-size:14px;color:#59616a}
+ .fine{font-size:12.5px;color:#8a919d;line-height:1.8;margin-top:0}
+ .price{color:#17294b;font-weight:800;font-size:29px;letter-spacing:.02em;border-inline-start:3px solid #a3815c;padding-inline-start:12px;margin:16px 0 14px}
+ .box{padding:18px 22px;margin:22px 0}
+ .box h2{font-size:13px;letter-spacing:.14em;color:#8a6a45;font-weight:700;margin:0 0 12px}
+ .val-chips{display:flex;flex-wrap:wrap;gap:8px}
+ .chip{display:inline-flex;align-items:center;background:rgba(163,129,92,.1);border:1px solid #e5d6c0;border-radius:999px;padding:7px 14px;font-size:13.5px;font-weight:600;color:#17294b}
  .button{background:#17294b;color:#fffdfa;border:none;padding:14px 26px;border-radius:12px;font-family:inherit;font-size:15px;font-weight:700;text-decoration:none;transition:transform .2s,background .2s;box-shadow:0 2px 6px -2px rgba(23,41,75,.35)}
  .button:hover{background:#a3815c;transform:translateY(-2px)}
  .button.alt{background:transparent;color:#17294b;border:1.5px solid #17294b;box-shadow:none}
@@ -593,7 +605,7 @@ module.exports = function ({get, all}) {
  .related-card strong{display:block;margin:10px 0 4px;font-size:15.5px;line-height:1.6;color:#17294b}
  .related-card span{color:#8a6a45;font-weight:700;font-size:14px}
  @media(max-width:900px){.related-grid{grid-template-columns:repeat(2,1fr)}}
- @media(max-width:640px){.related-grid{grid-template-columns:1fr}.crumb{margin-top:14px}main{padding-top:20px}}
+ @media(max-width:640px){.related-grid{grid-template-columns:1fr}.crumb{margin-top:14px}main{padding-top:20px}.gallery-extra.one img{height:300px}.price{font-size:25px}}
  </style>`;
  /* ---- visual guides (owner 10.12: «استرشادات سواء فيديو او صور حسب
     الملائم لكل منشور») -----------------------------------------------------

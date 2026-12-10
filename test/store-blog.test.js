@@ -132,11 +132,13 @@ const server = app.listen(0, '127.0.0.1', async () => {
       const app2 = express();
       app2.use(require('../src/store-search-pages')({
         get: (sql) => (String(sql).includes('FROM styles WHERE')
-          ? { id: 'DR-04', name: 'فستان مخمل شتوي', note: '', price: 900, sale_price: null, created_at: '2026-12-01 10:00:00' }
+          ? { id: 'DR-04', name: 'فستان مخمل شتوي', note: 'كم طويل بقصّة واسعة', price: 900, sale_price: null, created_at: '2026-12-01 10:00:00' }
           : null),
         all: (sql) => {
           if (String(sql).includes('JOIN style_fabrics')) return winterRows;
           if (String(sql).includes('FROM style_images')) return [{ style_id: 'DR-04', id: 5 }, { style_id: 'ST-01', id: 9 }];
+          if (String(sql).includes('FROM style_fabrics')) return [{ name: 'قطيفه مضلع قطن' }];
+          if (String(sql).includes('FROM style_colours')) return [{ name: 'نبيتي' }, { name: 'أسود' }];
           return [];
         },
       }));
@@ -172,6 +174,13 @@ const server = app.listen(0, '127.0.0.1', async () => {
         const prodLd = JSON.parse(prodHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
         const prodTypes = prodLd['@graph'].map((n) => n['@type']);
         assert(prodTypes.includes('Product') && prodTypes.includes('BreadcrumbList'), 'product JSON-LD contracts must survive the restyle');
+        // owner 10.12 polish: value chips + a lone extra photo fills one column
+        assert(prodHtml.includes('val-chips') && prodHtml.includes('class="chip">قطيفه مضلع قطن</span>'),
+          'fabrics must render as value chips, not a bare comma paragraph');
+        assert(prodHtml.includes('class="chip">نبيتي</span>'), 'colours must render as chips too');
+        assert(prodHtml.includes('gallery-extra one'), 'a single extra photo must fill one clean column');
+        const prodCol = JSON.stringify(prodLd['@graph'].find((n) => n['@type'] === 'Product').material || '');
+        assert(prodCol.includes('قطيفه'), 'JSON-LD material must stay derived from the live fabric rows');
       } finally { server2.close(); }
     }
 
