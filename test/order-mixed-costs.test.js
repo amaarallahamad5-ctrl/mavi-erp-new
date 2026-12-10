@@ -8,7 +8,7 @@ const seed=spawnSync(process.execPath,['src/seed.js'],{cwd:root,env,encoding:'ut
 const server=spawn(process.execPath,['src/bootstrap.js'],{cwd:root,env,stdio:'ignore'});
 async function req(method,url,body,token){let r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,json:await r.json()};}
 (async()=>{try{
- for(let i=0;i<50;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+ for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
  const customer=(await req('POST','/api/store/auth/login',{phone:'01012345678',password:'mavi1234'})).json.token;
  const owner=(await req('POST','/api/admin/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token;
  const staff=(await req('POST','/api/admin/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token;

@@ -39,7 +39,7 @@ function rhBarRows(rows,label,value,detail){
 }
 function reportHubView(){
  const today=rhToday(),from=RH.from||today.slice(0,7)+'-01',to=RH.to||today;
- const tabs=[['overview',rh('الملخص','Overview')],['sales',rh('المبيعات','Sales')],['comparison',rh('الورش والخامات','Workshops & fabric')],['cost',rh('التكلفة والربح','Costs & profit')],['cash',rh('المقبوضات والعربون','Payments & deposits')],['operations',rh('المتابعة والإنتاج','Operations')]];
+ const tabs=[['overview',rh('الملخص','Overview')],['sales',rh('المبيعات','Sales')],['comparison',rh('الورش والخامات','Workshops & fabric')],['cost',rh('التكلفة والربح','Costs & profit')],['cash',rh('المقبوضات والعربون','Payments & deposits')],['operations',rh('المتابعة والإنتاج','Operations')],['visits',rh('الزيارات والنتائج','Traffic & results')]];
  return `<div class="topbar rh-top"><div><div class="rh-kicker">MAVI / ${rh('مركز الأعمال','BUSINESS INSIGHTS')}</div><h1>${rh('التقارير','Reports')}</h1><div class="sub">${rh('كل الأرقام في مكان واحد، مع تفاصيل يمكن الرجوع منها للطلب.','A clear view of the business, with links back to each order.')}</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn primary sm" onclick="officeOpenOpsAssistant('finance')">✨ ${rh('خطة الأسبوع وقمع التحويل (رامي وفرح)','Weekly plan & funnel')}</button><span class="rh-private">◈ ${rh('للمالكة فقط','Owner only')}</span></div></div>
  <section class="card rh-filters" aria-label="${rh('فترة التقرير','Report period')}"><div class="rh-filter-heading"><div><h2>${rh('اختاري فترة التقرير','Choose a reporting period')}</h2><p>${rh('حسب تاريخ إنشاء الطلب، وتاريخ كل دفعة أو مرتجع أو مصروف.','Orders use their creation date; payments, refunds and expenses use their own dates.')}</p></div><div class="rh-presets"><button class="btn sm" type="button" onclick="reportPreset('month')">${rh('هذا الشهر','This month')}</button><button class="btn sm" type="button" onclick="reportPreset('quarter')">${rh('آخر ٣ أشهر','Last 3 months')}</button><button class="btn sm" type="button" onclick="reportPreset('year')">${rh('هذا العام','This year')}</button></div></div>
  <div class="ux-report-filters"><label>${tr('rp_from')}<input id="rep-from" type="date" value="${rhEsc(from)}" oninput="reportPeriodDirty()"></label><label>${tr('rp_to')}<input id="rep-to" type="date" value="${rhEsc(to)}" oninput="reportPeriodDirty()"></label><button class="btn primary" type="button" onclick="periodReport()">${rh('عرض التقارير','Show reports')} ↗</button></div>
@@ -50,10 +50,11 @@ function reportHubView(){
  <div id="rh-section-comparison" role="tabpanel" aria-labelledby="rh-tab-comparison" data-rh-section="comparison" hidden><div id="rh-comparison"></div></div>
  <div id="rh-section-cost" role="tabpanel" aria-labelledby="rh-tab-cost" data-rh-section="cost" hidden><section class="card rh-panel"><div id="cost-detail-result"></div></section></div>
  <div id="rh-section-cash" role="tabpanel" aria-labelledby="rh-tab-cash" data-rh-section="cash" hidden><div id="rh-cash"></div></div>
- <div id="rh-section-operations" role="tabpanel" aria-labelledby="rh-tab-operations" data-rh-section="operations" hidden><div id="rh-operations"></div></div></div>`;
+ <div id="rh-section-operations" role="tabpanel" aria-labelledby="rh-tab-operations" data-rh-section="operations" hidden><div id="rh-operations"></div></div>
+ <div id="rh-section-visits" role="tabpanel" aria-labelledby="rh-tab-visits" data-rh-section="visits" hidden><div id="rh-visits"></div></div></div>`;
 }
 function selectReportTab(tab){
- if(!['overview','sales','comparison','cost','cash','operations'].includes(tab))return;RH.tab=tab;
+ if(!['overview','sales','comparison','cost','cash','operations','visits'].includes(tab))return;RH.tab=tab;
  document.querySelectorAll('[data-rh-section]').forEach(x=>{x.hidden=x.dataset.rhSection!==tab});
  document.querySelectorAll('[data-rh-button]').forEach(x=>x.setAttribute('aria-selected',String(x.dataset.rhButton===tab)));
 }
@@ -128,6 +129,29 @@ function rhOperations(data){
  return rhPanel(rh('مراحل الإنتاج لطلبات الفترة','Production stages for period orders'),rh('كل الطلبات المنشأة في الفترة حسب حالتها الحالية، بما فيها الملغي وغير المسعّر.','All orders created in the period by current status, including cancelled and unpriced.'),`<div class="rh-metrics rh-compact">${statuses||rhEmpty()}</div><div class="rh-note">${rh('طلبات الفترة المفتوحة بلا موعد تسليم صالح','Open period orders without a valid promise date')}: <b>${rhNum(o.active_without_promise_date)}</b> · ${rh('إجمالي طلبات الفترة','Total period orders')}: <b>${rhNum(o.total_orders)}</b></div>`)+
   rhPanel(rh('الطلبات المتأخرة حاليًا — كل الفترات','Currently late orders — all dates'),rh('تشمل كل الطلبات المفتوحة التي تجاوزت موعد التسليم حتى اليوم بتوقيت القاهرة، حتى لو أُنشئت قبل الفترة المختارة. هذا الجدول لا يتقيد بفترة التقرير.','All open orders past their promise date as of today in Cairo, including orders created before the selected period. This table is not limited to the report period.')+` (${rhEsc(data.today)}).`,`<div class="rh-metrics rh-compact">${rhMetric(rh('طلبات مفتوحة حاليًا','Currently open'),rhNum(o.all_open))}${rhMetric(rh('متأخرة حاليًا','Currently late'),rhNum(late.length))}${rhMetric(rh('مفتوحة بلا موعد صالح','Open without valid date'),rhNum(o.all_active_without_promise_date))}</div>${rhTable([rh('الطلب','Order'),rh('العميلة','Customer'),rh('موعد التسليم','Promise date'),rh('المرحلة','Stage'),rh('العربون','Deposit'),rh('ملاحظة','Note')],late)}`);
 }
+/* لوحة النتائج والزيارات (owner request 09.12): first-party visits — all
+   visitors, no consent wall — paired with the period's orders so the board
+   answers «هل الزيارات بتحول لطلبات؟» at a glance. GA4 stays the
+   consent-gated detail layer behind its own link. */
+function rhVisits(data){
+ const v=data.visits;
+ if(!v)return rhEmpty();
+ const KIND_AR={home:['الرئيسية','Home'],store:['صفحات المتجر','Store pages'],product:['صفحات المنتجات','Product pages'],cart:['السلة والدفع','Cart & checkout'],custom:['التصميم الخاص','Custom design'],share:['روابط المشاركة','Shared links'],meta:['ملفات محركات البحث','Search meta'],other:['صفحات أخرى','Other pages']};
+ const funnel=(v.by_kind||[]).map(x=>{const k=KIND_AR[x.kind]||[x.kind,x.kind];return rhMetric(rh(k[0],k[1]),rhNum(x.views));}).join('');
+ const bars=rhBarRows(v.series||[],x=>rhEsc(x.day),x=>x.views,x=>rhNum(x.views)+' '+rh('زيارة','views'));
+ const pathRows=(v.top_paths||[]).map(x=>`<tr><td dir="ltr">${rhEsc(x.path)}</td><td>${rhEsc((KIND_AR[x.kind]||[x.kind])[0])}</td><td>${rhNum(x.views)}</td></tr>`);
+ const refRows=(v.top_refs||[]).map(x=>`<tr><td>${x.ref==='(direct)'?rh('مباشر (بلا مصدر)','Direct'):`<span dir="ltr">${rhEsc(x.ref)}</span>`}</td><td>${rhNum(x.views)}</td></tr>`);
+ const orders=Number(data.summary&&data.summary.orders)||0;
+ const per=Number(v.period_views)||0;
+ const rate=per>0?(Math.round(10000*orders/per)/100)+'%':'—';
+ const ga=`<a class="rh-link" href="https://analytics.google.com/" target="_blank" rel="noopener noreferrer">GA4 ↗</a>`;
+ return `<div class="rh-metrics rh-compact">${rhMetric(rh('زيارات اليوم','Visits today'),rhNum(v.today))}${rhMetric(rh('زيارات أمس','Visits yesterday'),rhNum(v.yesterday))}${rhMetric(rh('آخر ٧ أيام','Last 7 days'),rhNum(v.d7))}${rhMetric(rh('آخر ٣٠ يومًا','Last 30 days'),rhNum(v.d30))}</div>`+
+  rhPanel(rh('الزيارات مقابل الطلبات — نتائج الفترة','Visits vs orders — period results'),rh('الزيارات من قياسنا المباشر: كل الزوار بلا استثناء وبلا روبوتات. الطلبات من نفس الفترة المختارة.','Visits come from our own first-party counter: every visitor, no bots. Orders come from the same selected period.'),`<div class="rh-metrics rh-compact">${rhMetric(rh('زيارات فترة التقرير','Period visits'),rhNum(per))}${rhMetric(rh('طلبات الفترة','Period orders'),rhNum(orders))}${rhMetric(rh('نسبة الزيارة إلى طلب','Visit-to-order rate'),rate)}${rhMetric(rh('قياس Google التفصيلي','Detailed Google measurement'),ga,rh('GA4 بعد موافقة الزائرة فقط','GA4 only after visitor consent'))}</div>`)+
+  rhPanel(rh('اتجاه آخر ١٤ يومًا','Last 14-day trend'),rh('عدد فتحات الصفحات من الزوار الحقيقيين — بلا روبوتات وبلا عناوين IP وبلا كلمات بحث.','Page opens from real visitors — no bots, no IP addresses, no search queries.'),bars)+
+  rhPanel(rh('أين تتصفح الزوارات','Where visitors browse'),rh('توزيع الزيارات على أقسام المتجر خلال الفترة المختارة.','Visits split across the shop sections in the selected period.'),funnel?`<div class="rh-metrics rh-compact">${funnel}</div>`:rhEmpty())+
+  rhPanel(rh('الصفحات الأكثر زيارة','Most visited pages'),rh('أعلى ١٢ صفحة في الفترة.','Top 12 pages in the period.'),rhTable([rh('الصفحة','Page'),rh('القسم','Section'),rh('الزيارات','Visits')],pathRows))+
+  rhPanel(rh('من أين جاءت الزوارات','Where visitors came from'),rh('اسم النطاق المصدر فقط — بلا روابط داخلية أو عناوين كاملة.','Referrer host only — never internal links or full URLs.'),rhTable([rh('المصدر','Source'),rh('الزيارات','Visits')],refRows));
+}
 async function runReportHub(){
  const from=$('rep-from')?.value,to=$('rep-to')?.value,holder=$('rh-results'),status=$('rh-status');
  if(!holder||!status)return;
@@ -140,7 +164,7 @@ async function runReportHub(){
   RH.from=from;RH.to=to;
   $('rh-range').innerHTML=`<span>◷ ${rh('الفترة المعروضة','Showing period')}: <b dir="ltr">${rhEsc(from)} — ${rhEsc(to)}</b></span><span>${rh('توقيت القاهرة','Cairo time')}</span>`;
   $('period-result').innerHTML=rhOverview(data);$('rh-sales').innerHTML=rhSales(data);$('rh-comparison').innerHTML=rhComparison(data);
-  $('rh-cash').innerHTML=rhCash(data);$('rh-operations').innerHTML=rhOperations(data);
+  $('rh-cash').innerHTML=rhCash(data);$('rh-operations').innerHTML=rhOperations(data);$('rh-visits').innerHTML=rhVisits(data);
   await detailedCostReport(from,to,data.cost_detail);
   if(seq!==RH.sequence||VIEW!=='rep'||!holder.isConnected)return;
   holder.hidden=false;selectReportTab(RH.tab);status.textContent=rh('تم تحديث التقرير.','Report updated.');

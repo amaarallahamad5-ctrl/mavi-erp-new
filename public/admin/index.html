@@ -268,10 +268,11 @@ html[lang='en'] .ux-request[open] summary:after{content:'Hide details ⌄'}
 .rh-bars{display:grid;gap:13px}.rh-bar-text{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:#2b4160}.rh-bar-text b{overflow-wrap:anywhere}.rh-bar-text small,.rh-bar-text span{font-weight:400;color:#718297}.rh-bar-track{height:7px;background:#edf1f6;border-radius:10px;overflow:hidden;margin-top:6px}.rh-bar-track i{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,#bb9b6c,#284e83)}.rh-scroll-hint{display:none;font-size:11px;color:#718297;margin:8px 0}
 @media(max-width:760px){.rh-scroll-hint{display:block}.rh-two{grid-template-columns:1fr}.rh-private{margin-top:5px}.rh-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.rh-metric{padding:12px}.rh-metric strong{font-size:17px}.rh-filters,.rh-panel{padding:14px}.rh-filter-heading{display:block}.rh-presets{margin-top:10px}.rh-tabs button{min-height:44px}.rh-compact{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1">
 <link rel="stylesheet" href="/admin/admin-redesign.css?v=deposit-correction2">
 <link rel="stylesheet" href="/admin/expenses.css?v=expenses1">
-<link rel="stylesheet" href="/admin/office.css?v=office25">
-<link rel="stylesheet" href="/admin/elegance.css?v=elegance1">
+<link rel="stylesheet" href="/admin/office.css?v=office29">
+<link rel="stylesheet" href="/admin/elegance.css?v=elegance7">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -292,14 +293,13 @@ html[lang='en'] .ux-request[open] summary:after{content:'Hide details ⌄'}
 <script src="/admin/order-lifecycle.js?v=edit-add-dress1"></script>
 <script src="/admin/deposit-management.js?v=deposit-correction2"></script>
 <script src="/admin/order-costs.js?v=deposit-correction2"></script>
-<script src="/admin/report-hub.js?v=new-books1"></script>
+<script src="/admin/report-hub.js?v=visits1"></script>
 <script src="/admin/expenses.js?v=expenses1"></script>
 <script src="/admin/tailoring.js?v=deposit-correction2"></script>
 <script src="/admin/deletions.js?v=expenses1"></script>
 <script src="/admin/manual-orders.js?v=delivering1"></script>
 <script src="/admin/reviews.js?v=reviews-3"></script>
-<script src="/admin/office.js?v=office25"></script>
-<script src="/admin/chat-fab.js?v=chat-fab1"></script>
+<script src="/admin/office.js?v=office37"></script>
 <script>
 /* ============================================================
    Everything here talks to /api/admin/*.
@@ -372,7 +372,7 @@ const STATUS_AR = {
 const PIPELINE = ['new','confirmed','cut','sewing','ready','delivering','delivered'];
 function adminStatusLabel(status){const keys={new:'admin_status_new',confirmed:'admin_status_confirmed',cut:'admin_status_cut',sewing:'admin_status_sewing',ready:'admin_status_ready',delivering:'admin_status_delivering',delivered:'admin_status_delivered',cancelled:'admin_status_cancelled'};return keys[status]?tr(keys[status]):status;}
 const statusTag = s => `<span class="tag ${STATUS_AR[s].cls}">${adminStatusLabel(s)}</span>`;
-const fmtDate = d => d ? new Date(d).toLocaleDateString(STAGED_LANGUAGE==='en'?'en-EG':'ar-EG-u-nu-latn',{day:'2-digit',month:'short'}) : '—';
+const fmtDate = d => { if(!d) return '—'; const dt = new Date(String(d).trim().replace(' ','T')); return Number.isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString(STAGED_LANGUAGE==='en'?'en-EG':'ar-EG-u-nu-latn',{day:'2-digit',month:'short'}); };
 const daysLate = d => d ? Math.round((new Date(new Date().toDateString()) - new Date(d)) / 864e5) : 0;
 
 /* ---------- login ---------- */
@@ -603,17 +603,17 @@ async function dashView(){
   ${officeBand}
 
   <h2 class="sec">${tr('recent_orders')}</h2>
-  <div class="card" style="padding:0;overflow:hidden"><div class="tscroll"><table class="admin-order-table">
-    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th>${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th>${tr('total')}</th>`:''}<th></th></tr></thead>
+  <div class="card" style="padding:0;overflow:hidden"><div class="tscroll"><table class="admin-order-table dash-table">
+    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th class="chan">${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th class="money-pin">${tr('total')}</th>`:''}<th class="act"></th></tr></thead>
     <tbody>${rows.map(o=>`<tr class="click" data-code="${safeCustom(o.code)}" onclick="openOrder(this.dataset.code)">
       <td class="mono" data-label="${tr('order_code')}">${safeCustom(o.code)}</td>
       <td data-label="${tr('customer')}">${safeCustom(o.customer?.name||'')}</td>
       <td data-label="${tr('items')}" style="font-size:12.5px;color:#42586f">${o.items.map(i=>safeCustom(i.style_name)).join(' + ')}</td>
-      <td data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
+      <td class="chan" data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
       <td data-label="${tr('due_date')}" style="font-size:12.5px">${fmtDate(o.promise_date)} ${o.late?`<span class="tag late">${tr('late')}</span>`:''}</td>
       <td data-label="${tr('status')}">${statusTag(o.status)}</td>
-      ${isOwner()?`<td class="money" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>`:''}
-      <td><button class="btn ghost sm" type="button" onclick="event.stopPropagation();openOrder(this.closest('tr').dataset.code)">${tr('open')} ›</button></td></tr>`).join('')}</tbody>
+      ${isOwner()?`<td class="money money-pin" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>`:''}
+      <td class="act"><button class="btn ghost sm" type="button" onclick="event.stopPropagation();openOrder(this.closest('tr').dataset.code)">${tr('open')} ›</button></td></tr>`).join('')}</tbody>
   </table></div></div>`;
 }
 
@@ -633,15 +633,15 @@ function ordersView(requests=''){
   ${adminSearch('orders-search',ORDER_SEARCH,btAdminText('بحث برقم الأوردر أو اسم العميلة أو الهاتف','Search order number, customer or phone'),"ORDER_SEARCH=this.value;filterAdminRows('order-list-rows',this.value,'order-search-empty')")}
   <div class="filters" aria-label="${btAdminText('تصفية حسب الحالة','Filter by status')}">${chips.map(c=>`<button class="chip ${FILTER===c.k?'on':''}" aria-pressed="${FILTER===c.k}" onclick="FILTER='${c.k}';render()">${c.label} <span class="n">${c.n}</span></button>`).join('')}</div>
   <div class="card" style="padding:0;overflow:hidden"><div class="tscroll"><table class="admin-order-table">
-    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th>${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th>${tr('total')}</th><th>${tr('admin_balance_due')}</th>`:''}<th></th></tr></thead>
+    <thead><tr><th>${tr('order_code')}</th><th>${tr('customer')}</th><th>${tr('items')}</th><th class="chan">${tr('channel')}</th><th>${tr('due_date')}</th><th>${tr('status')}</th>${isOwner()?`<th class="money-pin">${tr('total')}</th><th>${tr('admin_balance_due')}</th>`:''}<th></th></tr></thead>
     <tbody id="order-list-rows">${CACHE.orders.map(o=>`<tr class="click" data-code="${safeCustom(o.code)}" data-search="${safeCustom([o.code,o.customer?.name,o.customer?.phone,o.channel,...o.items.map(i=>i.style_name)].join(' ').toLocaleLowerCase())}" onclick="openOrder(this.dataset.code)">
       <td class="mono" data-label="${tr('order_code')}">${safeCustom(o.code)}</td>
       <td data-label="${tr('customer')}"><div style="font-weight:600">${safeCustom(o.customer?.name||'')}</div><div style="font-size:11px;color:var(--muted)">${safeCustom(o.customer?.area||'')}</div></td>
       <td data-label="${tr('items')}" style="font-size:12.5px;color:#42586f;max-width:180px">${o.items.map(i=>safeCustom(i.style_name)).join(' + ')}</td>
-      <td data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
+      <td class="chan" data-label="${tr('channel')}" style="font-size:12px;color:var(--muted)">${safeCustom(o.channel)}</td>
       <td data-label="${tr('due_date')}" style="font-size:12.5px">${fmtDate(o.promise_date)} ${o.late?`<span class="tag late">${tr('late')}</span>`:''}</td>
       <td data-label="${tr('status')}">${statusTag(o.status)}</td>
-      ${isOwner()?`<td class="money" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>
+      ${isOwner()?`<td class="money money-pin" data-label="${tr('total')}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):EGP(o.totals.total)}</td>
         <td class="money" data-label="${tr('admin_balance_due')}" style="color:${o.totals.due>0?'var(--bad)':'var(--ok)'}">${o.status==='cancelled'?'—':o.custom_price_pending?btAdminText('قيد التسعير','Pricing pending'):o.totals.due<0?btAdminText('زيادة ','Overpaid ')+EGP(-o.totals.due):EGP(o.totals.due)}</td>`:''}
       <td><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">${!['cancelled','delivered'].includes(o.status)?`<button class="btn ghost sm" type="button" data-code="${safeCustom(o.code)}" data-phone="${safeCustom(o.customer?.phone||'')}" onclick="event.stopPropagation();officeOpenOrderAssistant(this.dataset.code,this.dataset.phone)">✨ ${btAdminText('مسودات','Drafts')}</button>`:''}<button class="btn sm" type="button" onclick="event.stopPropagation();openOrder(this.closest('tr').dataset.code)">${btAdminText('فتح التفاصيل','Open details')} ›</button></div></td></tr>`).join('')||`<tr><td colspan="9"><div class="empty">${tr('admin_no_orders')}</div></td></tr>`}</tbody>
   </table></div><div class="admin-search-empty" id="order-search-empty" hidden>${btAdminText('لا توجد أوردرات مطابقة للبحث.','No orders match your search.')}</div></div>

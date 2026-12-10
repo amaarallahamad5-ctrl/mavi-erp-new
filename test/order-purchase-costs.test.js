@@ -21,7 +21,7 @@ const sqlRun=(statement,...args)=>{const db=new Database(dbPath);try{return db.p
 const near=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 (async()=>{
  try{
-  for(let i=0;i<50;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+  for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
   const owner=(await req('POST','/api/admin/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token;
   const staff=(await req('POST','/api/admin/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token;
   const customer=(await req('POST','/api/store/auth/login',{phone:'01012345678',password:'mavi1234'})).json.token;

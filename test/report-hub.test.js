@@ -10,7 +10,7 @@ const server=spawn(process.execPath,['src/bootstrap.js'],{cwd:root,env,stdio:'ig
 async function req(method,url,body,token){const r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});let json;try{json=await r.json()}catch{}return {status:r.status,json};}
 function sql(statement,args=[],mode='run'){const d=new Database(dbPath);try{d.pragma('foreign_keys=ON');return d.prepare(statement)[mode](...args)}finally{d.close()}}
 (async()=>{try{
- for(let i=0;i<60;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+ for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
  const owner=(await req('POST','/api/admin/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token;
  const staff=(await req('POST','/api/admin/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token;
  const customer=(await req('POST','/api/store/auth/login',{phone:'01012345678',password:'mavi1234'})).json.token;

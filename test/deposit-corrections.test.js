@@ -10,7 +10,7 @@ async function req(method,url,body,token){const r=await fetch(base+url,{method,h
 function sql(statement,args=[],method='get'){const d=new Database(dbPath);try{d.pragma('foreign_keys=ON');return d.prepare(statement)[method](...args)}finally{d.close()}}
 const A='/api/admin',S='/api/store';const near=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} != ${b}`);let num=0;const token=()=>`correction-test-${++num}`;
 (async()=>{try{
- for(let i=0;i<80;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+ for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
  const owner=(await req('POST',A+'/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token;
  const staff=(await req('POST',A+'/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token;
  const customer=(await req('POST',S+'/auth/login',{phone:'01012345678',password:'mavi1234'})).json.token;

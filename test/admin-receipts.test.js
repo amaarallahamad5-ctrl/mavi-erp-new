@@ -11,7 +11,9 @@ const server=spawn(process.execPath,['src/bootstrap.js'],{cwd:root,env,stdio:'ig
 async function req(method,url,body,token){const r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});const bytes=Buffer.from(await r.arrayBuffer());let json;try{json=JSON.parse(bytes.toString())}catch{}return {status:r.status,json,bytes,headers:r.headers};}
 function sql(statement,args=[],kind='get'){const d=new Database(dbPath);try{d.pragma('foreign_keys=ON');return d.prepare(statement)[kind](...args)}finally{d.close()}}
 (async()=>{try{
- for(let i=0;i<60;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+ let up=false;
+ for(let i=0;i<300;i++){try{await fetch(base+'/healthz');up=true;break}catch{await new Promise(r=>setTimeout(r,100))}}
+ assert.ok(up,'bootstrap server never came up on '+base+' (the old 6s/60-try budget expired silently and the next line then hit ECONNREFUSED)');
  const owner=(await req('POST','/api/admin/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token;
  const staff=(await req('POST','/api/admin/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token;
  const customer=(await req('POST','/api/store/auth/login',{phone:'01012345678',password:'mavi1234'})).json.token;

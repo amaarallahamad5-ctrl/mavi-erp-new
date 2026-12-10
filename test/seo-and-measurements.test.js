@@ -88,6 +88,20 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     assert(!sitemap.includes('DRESS1'));
     assert(!sitemap.includes('?lang=en'));
 
+    // 3b. Trailing-slash hygiene: the SAME page must never answer at two URLs.
+    //     `/store/product/X/` 301s to the canonical no-slash URL (query kept),
+    //     while `/store/` — which IS canonical — keeps serving 200.
+    const slashProd = await fetch(base + '/store/product/SK-01/', { redirect: 'manual' });
+    assert.equal(slashProd.status, 301, 'trailing-slash product URL must 301');
+    assert.equal(slashProd.headers.get('location'), '/store/product/SK-01');
+    const slashQ = await fetch(base + '/store/returns/?from=guide', { redirect: 'manual' });
+    assert.equal(slashQ.status, 301, 'trailing-slash with query must 301');
+    assert.equal(slashQ.headers.get('location'), '/store/returns?from=guide');
+    const canonicalHome = await fetch(base + '/store/', { redirect: 'manual' });
+    assert.equal(canonicalHome.status, 200, '/store/ (canonical) must NOT redirect');
+    const canonicalProd = await fetch(base + '/store/product/SK-01');
+    assert.equal(canonicalProd.status, 200, 'the no-slash product URL still renders');
+
     // 4. Verify storefront HTML metadata, JSON-LD, video embed, CSP media-src, and no fbq.
     const storeRes = await fetch(base + '/store/');
     assert.equal(storeRes.status, 200);
@@ -107,6 +121,57 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     const howTo = storeLd['@graph'].find(n => n['@type'] === 'HowTo');
     assert.equal(howTo.step.length, 7);
     assert(howTo.step.some(s => s.name.includes('عرض الكتف')));
+
+    // GSC regression ("22 invalid items"): every Product entity on the home
+    // page must be a complete rich-result candidate — url, brand, image and
+    // an offer with price/currency/availability — wherever it sits in the graph.
+    const homeProducts = [];
+    (function walkLd(n) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(walkLd);
+      if (n['@type'] === 'Product') homeProducts.push(n);
+      Object.values(n).forEach(walkLd);
+    })(storeLd);
+    assert(homeProducts.length >= 1, 'home page must expose Product entities');
+    for (const p of homeProducts) {
+      assert(p.name && p.sku, 'product missing name/sku');
+      assert(p.url, `product ${p.sku} missing url`);
+      assert(p.brand && p.brand.name, `product ${p.sku} missing brand`);
+      assert(Array.isArray(p.image) && p.image.length && p.image[0], `product ${p.sku} missing image`);
+      const o = p.offers;
+      assert(o && o['@type'] === 'Offer', `product ${p.sku} missing offers`);
+      assert(typeof o.price === 'number' && o.price > 0, `product ${p.sku} missing price`);
+      assert.strictEqual(o.priceCurrency, 'EGP', `product ${p.sku} missing priceCurrency`);
+      assert(o.availability, `product ${p.sku} missing availability`);
+    }
+
+    // Every Offer in the graph — inner (Product.offers) AND the outer
+    // makesOffer wrapper — must carry the full field set GSC renders:
+    // missing availability/seller/priceValidUntil on the wrapper showed up
+    // as incomplete-field warnings in Search Console.
+    const homeOffers = [];
+    (function walkOffers(n) {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return n.forEach(walkOffers);
+      if (n['@type'] === 'Offer') homeOffers.push(n);
+      Object.values(n).forEach(walkOffers);
+    })(storeLd);
+    assert(homeOffers.length >= homeProducts.length, 'expected both offer levels');
+    for (const o of homeOffers) {
+      assert(typeof o.price === 'number' && o.price > 0, 'offer missing price');
+      assert.strictEqual(o.priceCurrency, 'EGP', 'offer missing priceCurrency');
+      assert(o.url && o.url.startsWith('https://'), 'offer missing url');
+      assert(o.availability, 'offer missing availability');
+      assert(o.itemCondition, 'offer missing itemCondition');
+      assert(o.priceValidUntil, 'offer missing priceValidUntil');
+      assert(o.seller && o.seller['@id'], 'offer missing seller');
+      if ('itemOffered' in o) assert(o.itemOffered && o.itemOffered['@type'] === 'Product', 'outer offer bad itemOffered');
+    }
+    // The GEO wrapper level must exist too: ClothingStore.makesOffer carries
+    // one complete offer per product (this is what AI engines read).
+    const storeNode = (storeLd['@graph'] || []).find((n) => n && n['@type'] === 'ClothingStore');
+    assert(storeNode && Array.isArray(storeNode.makesOffer) && storeNode.makesOffer.length === homeProducts.length,
+      'ClothingStore.makesOffer must wrap every product');
 
     // 5. Verify /store/custom-design and /store/returns JSON-LD and content.
     for (const p of ['/store/custom-design', '/store/returns']) {
@@ -152,6 +217,22 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     console.log('PASS: SEO, llms.txt, dynamic sitemap, JSON-LD, OG cover, WebP/video assets, and shoulder measurement tests all passed!');
   } finally {
     child.kill();
-    for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
+    /* Windows: the child's SQLite handle is released asynchronously after
+       kill(); rmSync immediately after raced it (EBUSY flake on the shared
+       data/seo-measurements-test.db path). Wait for the real exit, then
+       retry — cleanup must never fail a test whose assertions all passed. */
+    await new Promise((res) => {
+      const t = setTimeout(res, 3000);
+      child.once('exit', () => { clearTimeout(t); res(); });
+    });
+    for (const s of ['', '-wal', '-shm']) {
+      for (let i = 0; ; i++) {
+        try { fs.rmSync(dbPath + s, { force: true }); break; }
+        catch (e) {
+          if (e.code !== 'EBUSY' || i >= 9) { console.error('cleanup warning:', dbPath + s, e.code); break; }
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      }
+    }
   }
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -12,7 +12,7 @@ function sql(statement,args=[],mode='get'){const d=new Database(dbPath);try{d.pr
 const near=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} != ${b}`);
 const A='/api/admin',S='/api/store';
 (async()=>{try{
- for(let i=0;i<80;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+ for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
  const owner=(await req('POST',A+'/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token;
  const staff=(await req('POST',A+'/auth/login',{email:'staff@mavi.eg',password:'mavi-staff'})).json.token;
  const customer=(await req('POST',S+'/auth/login',{phone:'01012345678',password:'mavi1234'})).json.token;

@@ -26,6 +26,9 @@ ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=64 --max-semi-space-size=4"
 ENV PORT=3000
 ENV DB_PATH=/data/mavi.db
+# IndexNow push-notify (Bing/Yandex/DuckDuckGo) — production only, still
+# requires NODE_ENV=production and non-staging; harmless if overridden to 0.
+ENV MAVI_INDEXNOW=1
 
 # Data must live on a mounted volume so orders, receipts, and ledgers survive redeploys.
 VOLUME ["/data"]

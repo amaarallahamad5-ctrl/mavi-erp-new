@@ -33,6 +33,11 @@ npm run seed                # creates data/mavi.db with realistic demo data
 npm start                   # → http://localhost:3000
 ```
 
+> **Use Node 22 LTS.** `better-sqlite3@11` publishes prebuilt binaries for Node 18–22
+> only. On Node 24+ `npm install` falls back to compiling it from source and needs a
+> full MSVC C++ toolset (`gyp ERR! find VS` otherwise). `.nvmrc` pins 22 — `nvm use`
+> or install Node 22 before `npm install`.
+
 Handy scripts: `npm run reset` (wipe + re-seed), `npm test` (49 permission assertions).
 
 Then open:
@@ -65,7 +70,9 @@ so the UI can show it. Set `SHOW_OTP=0` to hide it once SMS/WhatsApp delivery is
 ## Tests
 
 ```bash
-node test/api.test.js
+npm test                          # every suite, sequential (54)
+node scripts/run-tests.js office  # only the virtual-office suites
+node test/api.test.js             # one suite directly
 ```
 Creates a throwaway DB, seeds it, boots the server on a test port and runs **49 assertions** —
 the important ones being the permission wall:
@@ -78,6 +85,27 @@ the important ones being the permission wall:
 - one customer cannot read another customer's order (404)
 - invalid colour / length / measurement rejected (400); order without measurements blocked (422)
 - logout invalidates the token; a forged token is rejected
+
+## Virtual office (المكتب الافتراضي)
+
+Seventeen role templates (`src/office-team.js`) produce drafts across 20+ kinds. The office is
+**paused by default**: a draft is created `queued` and nothing happens until the owner presses a
+step in the UI (`POST /api/admin/office/worker/step`). Only three kinds have a real execution
+tool — `style_page_copy_draft` (style note), `delivery_promise_draft` (order promise date) and
+`collection_copy_draft` (collection note). Publishing, messaging and spending are always refused.
+
+| Variable | Meaning |
+|---|---|
+| *(unset)* / `MAVI_OFFICE_PROVIDER=disabled` | worker paused — drafts stay `queued` |
+| `MAVI_OFFICE_PROVIDER=fixture` | deterministic local drafts, zero network (safe demo) |
+| `MAVI_OPENROUTER_ENABLED=1` + `OPENROUTER_API_KEY=…` | AI drafts, free models only |
+
+```bash
+MAVI_OFFICE_PROVIDER=fixture npm start     # then open /admin/ → «المسودات»
+```
+
+Every approval is bound to the data it was prepared from: if the order/style changes in between,
+the approval returns `409 stale_subject_facts` instead of writing something stale.
 
 ## How the wall is built (not just hidden buttons)
 

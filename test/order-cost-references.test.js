@@ -18,7 +18,7 @@ function sql(statement,args=[],foreignKeys=true){
  const d=new Database(dbPath);try{d.pragma('foreign_keys = '+(foreignKeys?'ON':'OFF'));return d.prepare(statement).run(...args)}finally{d.close()}
 }
 (async()=>{try{
- for(let i=0;i<50;i++){try{await fetch(base+'/healthz');break}catch{await new Promise(r=>setTimeout(r,100))}}
+ for(let i=0;i<300;i++){try{await fetch(base+'/healthz');break}catch{if(i>=299)throw new Error('server never came up after 300 tries: ' + String(base+'/healthz'));await new Promise(r=>setTimeout(r,100))}}
  const token=(await req('POST','/api/admin/auth/login',{email:'owner@mavi.eg',password:'mavi-owner'})).json.token;
  const made=await req('POST','/api/admin/manual-orders',{customer_name:'اختبار مرجع قديم',customer_phone:'01088889999',channel:'whatsapp',custom_name:'قطعة تجريبية',qty:2,unit_price:500,paid:0,status:'new'},token);
  assert.equal(made.status,201,JSON.stringify(made.json));
