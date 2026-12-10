@@ -1250,6 +1250,7 @@ app.use(express.static(publicDir, {
   setHeaders(res, filePath) {
     const rel = path.relative(publicDir, filePath).replace(/\\/g, '/');
     if (rel === 'sw.js') res.setHeader('Cache-Control', 'no-cache');
+    else if (rel === 'index.html' || rel === 'store/index.html') res.setHeader('Cache-Control', 'no-cache');
     else if (rel.startsWith('brand/')) res.setHeader('Cache-Control', 'public, max-age=86400');
     /* Subset woff2 files are content-stable and never edited in place, so they
        can be pinned for a day instead of revalidating every 5 minutes. */
@@ -1281,9 +1282,9 @@ app.get('/manifest.webmanifest', (_req, res) => {
 
 app.get('/sw.js', (_req, res) => {
   res.type('application/javascript').send(`
-    const CACHE = 'mavi-v1';
+    const CACHE = 'mavi-v2';
     self.addEventListener('install', e => { self.skipWaiting(); });
-    self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
+    self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== 'mavi-v2').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
     self.addEventListener('push', e => {
       let realm='store',lang='ar',eventId=null; try { const data=e.data ? e.data.json() : {}; if(data.realm==='admin')realm='admin'; if(data.lang==='en')lang='en'; if(Number.isSafeInteger(data.event_id)&&data.event_id>0)eventId=data.event_id; } catch(_) {}
       e.waitUntil(self.registration.showNotification('MAVI', {body:lang==='en'?'You have a new MAVI update. Open your account for details.':'لديك تحديث جديد في MAVI. افتحي حسابك للتفاصيل.',icon:'/brand/icon-192.png',badge:'/brand/icon-192.png',data:{realm,eventId}}));
