@@ -6,6 +6,14 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
+-- ---------- storefront collection descriptions (office execution tool) ----------
+CREATE TABLE IF NOT EXISTS collection_notes (
+  section    TEXT PRIMARY KEY,
+  note       TEXT NOT NULL,
+  updated_by TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- ---------- people ----------
 -- staff & owner accounts (the /admin realm)
 CREATE TABLE IF NOT EXISTS users (
@@ -126,7 +134,7 @@ CREATE TABLE IF NOT EXISTS orders (
   customer_id INTEGER NOT NULL REFERENCES customers(id),
   channel     TEXT NOT NULL DEFAULT 'whatsapp',  -- whatsapp|facebook|instagram|online|walkin
   status      TEXT NOT NULL DEFAULT 'new'
-              CHECK (status IN ('new','confirmed','cut','sewing','ready','delivered','cancelled')),
+              CHECK (status IN ('new','confirmed','cut','sewing','ready','delivering','delivered','cancelled')),
   promise_date TEXT,
   delivery_fee REAL NOT NULL DEFAULT 0,
   discount     REAL NOT NULL DEFAULT 0,
