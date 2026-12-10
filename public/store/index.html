@@ -314,6 +314,7 @@ document.documentElement.dir = STAGED_LANGUAGE === 'en' ? 'ltr' : 'rtl';
 const tr = (key) => MaviI18n.translate(key, STAGED_LANGUAGE) || key;
 MaviI18n.apply(document, STAGED_LANGUAGE);
 const btText=(ar,en)=>STAGED_LANGUAGE==='en'?en:ar;
+if(STAGED_LANGUAGE==='en'){document.querySelectorAll('a[href="/store/blog"]').forEach(a=>a.setAttribute('href','/en/store/blog'));}
 function btHeroImages(){const photos=CAT.filter(x=>x.images&&x.images.length);[['bt-heroimg',photos[0]],['bt-storyimg',photos[1]||photos[0]]].forEach(([id,p])=>{const img=document.getElementById(id);if(img&&p){img.src='/api/catalogue/images/'+Number(p.images[0]);img.alt=p.name;img.hidden=false}})}
 function btCatalogue(){go('cat');document.getElementById('bt-collection').scrollIntoView({behavior:'smooth'})}
 function btCustom(){go('cat');requestAnimationFrame(()=>document.getElementById('bt-custom')?.scrollIntoView({behavior:'smooth'}))}

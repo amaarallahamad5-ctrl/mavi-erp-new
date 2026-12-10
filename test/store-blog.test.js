@@ -191,6 +191,8 @@ const server = app.listen(0, '127.0.0.1', async () => {
         assert(prodCol.includes('قطيفه'), 'JSON-LD material must stay derived from the live fabric rows');
         assert(prodHtml.includes('note-en') && prodHtml.includes('MADE TO MEASURE, IN ENGLISH'),
           'product page must ship the English note for English readers');
+        assert(prodHtml.includes('lang-pill" href="#note-en"') && prodHtml.includes('id="note-en"'),
+          'product page pill must jump to the English note');
       } finally { server2.close(); }
     }
 
@@ -229,6 +231,20 @@ const server = app.listen(0, '127.0.0.1', async () => {
     const sm = await (await fetch(base + '/sitemap.xml')).text();
     assert(sm.includes('/store/blog<'), 'sitemap must list the index');
     for (const p of POSTS) assert(sm.includes('/store/blog/' + p.slug + '<'), 'sitemap missing ' + p.slug);
+
+    // --- language pills (owner 10.12: التحويل لازم يكمّل إنجليزي) -----------
+    assert(idxHtml.includes('lang-pill" href="/en/store/blog"'), 'AR index must offer the EN journal pill');
+    for (const p of POSTS) {
+      const h = await (await fetch(base + '/store/blog/' + p.slug)).text();
+      assert(h.includes(`lang-pill" href="/en/store/blog/${p.slug}" hreflang="en"`), 'AR article must pill its EN twin: ' + p.slug);
+    }
+    const enIdx2 = await (await fetch(base + '/en/store/blog')).text();
+    assert(enIdx2.includes('lang-pill" href="/store/blog"'), 'EN index must offer the AR journal pill');
+    const enArt2 = await (await fetch(base + '/en/store/blog/care-after-delivery')).text();
+    assert(enArt2.includes('lang-pill" href="/store/blog/care-after-delivery" hreflang="ar-EG"'), 'EN article must pill its AR twin');
+    // storefront: when the shopper is in EN, the journal links route to /en
+    const homeSrc = fs.readFileSync(path.join(ROOT, 'public', 'store', 'index.html'), 'utf8');
+    assert(homeSrc.includes("forEach(a=>a.setAttribute('href','/en/store/blog'))"), 'EN home must route the journal links to /en/store/blog');
 
     // --- English journal (owner 10.12: «طبعا اعمل الصح») --------------------
     {
