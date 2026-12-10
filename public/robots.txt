@@ -6,6 +6,7 @@ Allow: /store/
 Allow: /store/custom-design
 Allow: /store/returns
 Allow: /store/product/
+Allow: /store/blog
 Allow: /brand/
 Allow: /api/catalogue/images/
 Allow: /api/store/catalogue$
@@ -44,6 +45,7 @@ Allow: /store/
 Allow: /store/custom-design
 Allow: /store/returns
 Allow: /store/product/
+Allow: /store/blog
 Allow: /brand/
 Allow: /api/catalogue/images/
 Allow: /api/store/catalogue$

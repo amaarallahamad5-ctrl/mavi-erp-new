@@ -4,6 +4,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const publicCache = require('./public-cache');
+const { POSTS: BLOG_POSTS } = require('./store-blog-content');
 module.exports = function ({get, all}) {
  const r=express.Router();
  /* Trailing-slash hygiene (SEO): Express non-strict routing makes
@@ -255,6 +256,7 @@ module.exports = function ({get, all}) {
    out.push('- Storefront & catalogue: '+origin+'/store/');
    out.push('- Custom design service: '+origin+'/store/custom-design');
    out.push('- Repairs, alterations & refunds: '+origin+'/store/returns');
+   out.push('- Journal (tailoring, fabric & care guides): '+origin+'/store/blog');
    out.push('- XML sitemap: '+origin+'/sitemap.xml');
    out.push('- This page: '+origin+'/llms-full.txt');
    out.push('');
@@ -333,7 +335,13 @@ module.exports = function ({get, all}) {
     {loc:origin+'/store/',lastmod:homeLast,changefreq:'daily',priority:'1.0',img:defaultOg,title:'MAVI — فساتين وتصميم خاص على مقاسك'},
     {loc:origin+'/store/custom-design',lastmod:appLast,changefreq:'weekly',priority:'0.9',img:defaultOg,title:'تصميم خاص على مقاسك — MAVI'},
     {loc:origin+'/store/returns',lastmod:appLast,changefreq:'monthly',priority:'0.7',img:null,title:null},
+    {loc:origin+'/store/blog',lastmod:appLast,changefreq:'weekly',priority:'0.8',img:defaultOg,title:'مدونة MAVI — التفصيل والقماش والمقاسات'},
    ];
+   /* the journal: honest lastmod = the article's own publish date */
+   const blogUrls=BLOG_POSTS.map(p=>({
+    loc:blogUrl(p.slug),lastmod:p.date,changefreq:'monthly',priority:'0.7',
+    img:defaultOg,title:p.title+' — MAVI'
+   }));
    const productUrls=rows.map(s=>{const lastmodDate=String(s.created_at||'').slice(0,10)||null;
     const photoId=primaryPhoto.get(s.id);
     return {
@@ -344,7 +352,7 @@ module.exports = function ({get, all}) {
      title:s.name?String(s.name)+' — MAVI':null
     };
    });
-   const xmlEntries=[...staticUrls,...productUrls].map(u=>{
+   const xmlEntries=[...staticUrls,...blogUrls,...productUrls].map(u=>{
     const imgBlock=u.img?`\n    <image:image><image:loc>${esc(u.img)}</image:loc>${u.title?`<image:title>${esc(u.title)}</image:title>`:''}</image:image>`:'';
     return `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod||today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>${imgBlock}\n  </url>`;
    }).join('\n');
@@ -432,6 +440,68 @@ module.exports = function ({get, all}) {
    {'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:'تصميم خاص',item:url}]}
   ]};
   res.set('Cache-Control','public, max-age=300').send(page({title,description,url,body,structured}));
+ });
+ /* ---- /store/blog: the MAVI journal ------------------------------------
+    Owner 10.12 («صفحة زي بلوج للمنشورات فيما يخص التفصيل والقماش»): the
+    storefront was 25 thin product pages while Egyptians search «تفصيل فستان
+    على المقاس» / «مقاسات فستان» / «قماش فستان» every day — queries no
+    product page answers. The journal answers those queries honestly (every
+    fact locked to /llms-full.txt + the live UI), links back to the
+    catalogue and the service pages (a hub, not an island), and rides the
+    same page() head (canonical / OG / JSON-LD) and the same sitemap. */
+ const blogUrl = (slug) => origin + '/store/blog/' + slug;
+ const fmtDate = (iso) => {
+   try { return new Intl.DateTimeFormat('ar-EG', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(String(iso) + 'T00:00:00+02:00')); }
+   catch (_) { return String(iso); }
+ };
+ const blogCss = `<style>.blog-list{display:grid;gap:18px}.blog-card{display:block;background:#fffdfa;border:1px solid #e8ded0;border-radius:6px;padding:20px 22px;text-decoration:none}.blog-card:hover{border-color:#c9a97a}.blog-card h2{font-size:22px;margin:6px 0 8px;color:#17294b}.blog-card p{margin:0;color:#59616a;font-size:14.5px}.blog-meta{color:#a3815c;font-size:12.5px;letter-spacing:.05em}.article{max-width:780px;margin:auto}.article h1{font-size:clamp(28px,4.4vw,40px)}.article h2{font-size:23px;margin:34px 0 10px;color:#17294b}.article p,.article li{font-size:16.5px;color:#333c47}.article ul{padding-inline-start:22px}.article li{margin:7px 0}.article a{color:#172c50;font-weight:700}.faq-a{color:#59616a}.blog-cta{margin-top:34px}</style>`;
+ r.get('/store/blog', (req, res, next) => {
+   try {
+     const cached = routerCache('blog_index', 30000, () => {
+       const url = origin + '/store/blog';
+       const cards = BLOG_POSTS.map((p) => `<a class="blog-card" href="/store/blog/${encodeURIComponent(p.slug)}"><span class="blog-meta">${esc(p.category)} · ${esc(fmtDate(p.date))}</span><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p></a>`).join('');
+       const body = blogCss + `<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / المدونة</nav><div class="article"><span class="eyebrow">MAVI JOURNAL</span><h1>دليل التفصيل والقماش والمقاسات</h1><p class="intro">مقالات عملية من ورشة MAVI: المقاسات، الخامات، خطوات الطلب، والعناية بالفستان — مكتوبة عشان تلاقي إجابتك وتفهمي كل خطوة قبل ما تطلبي.</p><div class="blog-list">${cards}</div></div>`;
+       const structured = { '@context': 'https://schema.org', '@graph': [
+         { '@type': 'Blog', '@id': url + '#blog', name: 'MAVI — دليل التفصيل والقماش والمقاسات', url, description: 'مقالات MAVI عن تفصيل الفساتين على المقاس، المقاسات، الخامات، والعناية بالفستان.', inLanguage: 'ar', publisher: { '@id': origin + '/store/#store' } },
+         { '@type': 'ItemList', '@id': url + '#items', name: 'مقالات مدونة MAVI', itemListElement: BLOG_POSTS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.title, url: blogUrl(p.slug) })) },
+         { '@type': 'WebPage', '@id': url + '#webpage', url, name: 'مدونة MAVI', inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' } },
+         { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'المتجر', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'المدونة', item: url } ] },
+       ] };
+       return page({ title: 'مدونة MAVI — دليل التفصيل والقماش والمقاسات', description: 'مقالات عملية عن تفصيل الفساتين على المقاس، المقاسات، أنواع القماش، والعناية بالفستان — من ورشة MAVI.', url, image: defaultOg, body, structured });
+     });
+     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
+     res.type('html').send(cached.value);
+   } catch (err) { next(err); }
+ });
+ r.get('/store/blog/:slug', (req, res, next) => {
+   try {
+     const slug = String(req.params.slug || '');
+     const post = /^[a-z0-9-]{1,60}$/.test(slug) ? BLOG_POSTS.find((p) => p.slug === slug) : null;
+     if (!post) {
+       const missUrl = origin + '/store/blog/' + encodeURIComponent(slug);
+       const missBody = `<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / <a href="/store/blog">المدونة</a> / غير متاح</nav><div class="box" style="max-width:760px;margin:40px auto 70px"><span class="eyebrow">404 · NOT FOUND</span><h1>المقال ده غير متاح</h1><p class="intro">تفضّلي <a href="/store/blog">المدونة</a> — كل مقالات التفصيل والقماش والمقاسات هناك.</p></div>`;
+       res.status(404);
+       return res.send(page({ title: 'المقال غير متاح | MAVI', description: 'هذا المقال غير متاح حاليًا في مدونة MAVI.', url: missUrl, image: defaultOg, body: missBody, noindex: true }));
+     }
+     const cached = routerCache('blog:' + post.slug, 30000, () => {
+       const url = blogUrl(post.slug);
+       const faqHtml = post.faq && post.faq.length ? `<div class="box"><h2>أسئلة سريعة</h2>${post.faq.map((f) => `<p><b>${esc(f.q)}</b><br><span class="faq-a">${esc(f.a)}</span></p>`).join('')}</div>` : '';
+       const others = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3)
+         .map((p) => `<a class="related-card" href="/store/blog/${encodeURIComponent(p.slug)}"><strong>${esc(p.title)}</strong></a>`).join('');
+       const body = blogCss + `<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / <a href="/store/blog">المدونة</a> / ${esc(post.title)}</nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><p class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</p>${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       const graph = [
+         { '@type': 'BlogPosting', '@id': url + '#post', mainEntityOfPage: url, headline: post.title, description: post.description, datePublished: post.date, dateModified: post.date, inLanguage: 'ar', articleSection: post.category, image: [defaultOg], author: { '@type': 'Organization', name: 'MAVI', url: origin + '/store/' }, publisher: { '@id': origin + '/store/#store' } },
+         { '@type': 'WebPage', '@id': url + '#webpage', url, name: post.title, description: post.description, inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' }, breadcrumb: { '@id': url + '#breadcrumb' } },
+         { '@type': 'BreadcrumbList', '@id': url + '#breadcrumb', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'المتجر', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'المدونة', item: origin + '/store/blog' }, { '@type': 'ListItem', position: 3, name: post.title, item: url } ] },
+       ];
+       if (post.faq && post.faq.length) graph.push({ '@type': 'FAQPage', '@id': url + '#faq', mainEntity: post.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
+       return page({ title: post.title + ' | MAVI', description: post.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph } });
+     });
+     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
+     res.type('html').send(cached.value);
+   } catch (err) { next(err); }
  });
  return r;
 };

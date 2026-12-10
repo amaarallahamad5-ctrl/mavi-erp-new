@@ -14,6 +14,7 @@
 - [Custom Design Service](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/custom-design): Step-by-step guide to submitting inspiration photos, choosing fabric/colour (MAVI fabric or customer's own fabric), and entering body measurements.
 - [Repairs & Refunds Policy](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/returns): Clear Arabic and English policy explaining craftsmanship guarantees, repairs, and refunds.
 - [Dynamic Product Pages](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/product/): Dedicated indexable URLs for every active made-to-measure style listed in the XML Sitemap.
+- [Journal — tailoring, fabric & care guides](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/blog): Arabic editorial guides answering real searches (taking measurements at home, fabric types, ready-made vs custom, garment care, ordering timeline).
 - [XML Sitemap](https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/sitemap.xml): Live database-backed sitemap of all active storefront styles and public pages.
 
 ## Measurements & Ordering Process
