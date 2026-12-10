@@ -372,10 +372,10 @@ module.exports = function ({get, all}) {
   const p=get("SELECT id,name,note,price,sale_price,created_at FROM styles WHERE id=? AND active=1 AND type='made'",id);
   if(!p){
    const missUrl=origin+'/store/product/'+encodeURIComponent(id);
-   const missBody=`<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / غير متاح</nav><div class="box" style="max-width:760px;margin:40px auto 70px"><span class="eyebrow">404 · NOT AVAILABLE</span><h1>الموديل ده غير متاح حاليًا</h1><p class="intro">ممكن يكون اتحذف أو توقف عرضه من الكتالوج. تصفحي الموديلات المتاحة، أو ابعتي تصميمك الخاص عشان نفصّله على مقاسك.</p><div class="buttons"><a class="button" href="/store/">تصفحي المجموعة</a><a class="button alt" href="/store/custom-design">تصميم خاص</a><a class="button alt" href="/store/returns">الإصلاح والاسترجاع</a></div></div>`;
+   const missBody=productCss+`<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here">غير متاح</span></nav><div class="box blog-404"><span class="eyebrow">404 · NOT AVAILABLE</span><h1>الموديل ده غير متاح حاليًا</h1><p class="intro">ممكن يكون اتحذف أو توقف عرضه من الكتالوج. تصفحي الموديلات المتاحة، أو ابعتي تصميمك الخاص عشان نفصّله على مقاسك.</p><div class="buttons"><a class="button" href="/store/">تصفحي المجموعة</a><a class="button alt" href="/store/custom-design">تصميم خاص</a><a class="button alt" href="/store/returns">الإصلاح والاسترجاع</a></div></div>`;
    const missLd={'@context':'https://schema.org','@graph':[{'@type':'WebPage','@id':missUrl,url:missUrl,name:'الموديل غير متاح | MAVI',inLanguage:'ar'}]};
    res.status(404);
-   return res.send(page({title:'الموديل غير متاح | MAVI',description:'هذا الموديل غير متاح حاليًا في متجر MAVI.',url:missUrl,image:defaultOg,body:missBody,structured:missLd,noindex:true}));
+   return res.send(page({title:'الموديل غير متاح | MAVI',description:'هذا الموديل غير متاح حاليًا في متجر MAVI.',url:missUrl,image:defaultOg,body:missBody,structured:missLd,noindex:true,extraHead:blogHead}));
   }
   const cached=routerCache('product_page:'+id,30000,()=>{
    const images=all('SELECT id FROM style_images WHERE style_id=? ORDER BY is_primary DESC,id',id);
@@ -393,7 +393,7 @@ module.exports = function ({get, all}) {
    }
    const relatedCards=related.map(item=>{const photoId=relPhotoMap.get(item.id);return `<a class="related-card" href="${esc(productPath(item.id))}">${photoId?`<img loading="lazy" decoding="async" src="/api/catalogue/images/${Number(photoId)}" alt="${esc(item.name)} من MAVI">`:''}<strong>${esc(item.name)}</strong><span>${esc(Number(item.sale_price??item.price).toLocaleString('en-US'))} جنيه</span></a>`}).join('');
    const extraImages=images.slice(1).map((im,i)=>`<img loading="lazy" decoding="async" src="/api/catalogue/images/${Number(im.id)}" alt="${name} من MAVI — صورة ${i+2}">`).join('');
-   const body=`<nav aria-label="مسار الصفحة"><a href="/store/">المتجر</a> / ${name}</nav><div class="grid"><div class="photo"><img src="${esc(src)}" alt="${name} من MAVI" fetchpriority="high">${extraImages?`<div class="gallery-extra" aria-label="صور إضافية للموديل">${extraImages}</div>`:''}</div><div><span class="eyebrow">MAVI · MADE FOR YOU</span><h1>${name}</h1>${note?`<p class="intro">${note}</p>`:''}<p class="price">${esc(price.toLocaleString('en-US'))} جنيه</p><p class="intro">السعر قبل التوصيل. بنراجع تكلفة التوصيل وتفاصيل الطلب معاكِ حسب المحافظة قبل تأكيد الحجز ودفع العربون.</p>${fabrics.length?`<div class="box"><h2>الخامات</h2><p>${fabrics.map(esc).join('، ')}</p></div>`:''}${colours.length?`<div class="box"><h2>الألوان المتاحة</h2><p>${colours.map(esc).join('، ')}</p></div>`:''}<p class="intro">الألوان للمعاينة وقد تختلف عن لون القماش الفعلي. اتواصلي معانا لتأكيد التفاصيل.</p><div class="buttons"><a class="button" href="/store/?product=${encodeURIComponent(p.id)}">اختاري التفاصيل واطلبي</a><a class="button alt" href="/store/">تصفحي المجموعة</a></div><div class="box"><h2>خطوات طلبك</h2><ol class="details-list"><li>اختاري تفاصيل الموديل وسجّلي مقاساتك.</li><li>ابعتي الطلب، ونراجع معاكِ التفاصيل وتكلفة التوصيل قبل تأكيد الحجز والعربون.</li><li>تابعي حالة التنفيذ من «طلباتي» بعد تأكيد الطلب.</li></ol><a href="/store/returns">اقرأي سياسة الإصلاح والاسترجاع</a></div></div></div>${relatedCards?`<section class="related" aria-labelledby="related-title"><h2 id="related-title">اكتشفي موديلات تانية</h2><div class="related-grid">${relatedCards}</div></section>`:''}`;
+   const body=productCss+`<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here" aria-current="page">${name}</span></nav><div class="grid"><div class="photo"><img src="${esc(src)}" alt="${name} من MAVI" fetchpriority="high">${extraImages?`<div class="gallery-extra" aria-label="صور إضافية للموديل">${extraImages}</div>`:''}</div><div><span class="eyebrow">MAVI · MADE FOR YOU</span><h1>${name}</h1>${note?`<p class="intro">${note}</p>`:''}<p class="price">${esc(price.toLocaleString('en-US'))} جنيه</p><p class="intro">السعر قبل التوصيل. بنراجع تكلفة التوصيل وتفاصيل الطلب معاكِ حسب المحافظة قبل تأكيد الحجز ودفع العربون.</p>${fabrics.length?`<div class="box"><h2>الخامات</h2><p>${fabrics.map(esc).join('، ')}</p></div>`:''}${colours.length?`<div class="box"><h2>الألوان المتاحة</h2><p>${colours.map(esc).join('، ')}</p></div>`:''}<p class="intro">الألوان للمعاينة وقد تختلف عن لون القماش الفعلي. اتواصلي معانا لتأكيد التفاصيل.</p><div class="buttons"><a class="button" href="/store/?product=${encodeURIComponent(p.id)}">اختاري التفاصيل واطلبي</a><a class="button alt" href="/store/">تصفحي المجموعة</a></div><div class="box"><h2>خطوات طلبك</h2><ol class="details-list"><li>اختاري تفاصيل الموديل وسجّلي مقاساتك.</li><li>ابعتي الطلب، ونراجع معاكِ التفاصيل وتكلفة التوصيل قبل تأكيد الحجز والعربون.</li><li>تابعي حالة التنفيذ من «طلباتي» بعد تأكيد الطلب.</li></ol><a href="/store/returns">اقرأي سياسة الإصلاح والاسترجاع</a></div></div></div>${relatedCards?`<section class="related" aria-labelledby="related-title"><h2 id="related-title">اكتشفي موديلات تانية</h2><div class="related-grid">${relatedCards}</div></section>`:''}`;
    const productUrl=origin+productPath(p.id);
    const priceValidUntil=new Date(Date.now()+365*864e5).toISOString().slice(0,10);
     const productLd={'@type':'Product',name:p.name,description,sku:p.id,url:productUrl,category:'ملابس نسائية — تفصيل على المقاس',brand:{'@type':'Brand',name:'MAVI'},hasMerchantReturnPolicy:{'@id':origin+'/store/returns#policy'},offers:{'@type':'Offer',url:productUrl,price:price,priceCurrency:'EGP',availability:'https://schema.org/MadeToOrder',itemCondition:'https://schema.org/NewCondition',priceValidUntil:priceValidUntil,seller:{'@id':origin+'/store/#store'}}};
@@ -403,7 +403,7 @@ module.exports = function ({get, all}) {
    else productLd.image=[defaultOg];
    const pageTitle=p.name+(p.note?' — '+String(p.note).slice(0,45):'')+' | MAVI';
    const structured={'@context':'https://schema.org','@graph':[productLd,{'@type':'WebPage','@id':productUrl+'#webpage',url:productUrl,name:pageTitle,description,inLanguage:['ar','en'],isPartOf:{'@id':origin+'/store/#website'},breadcrumb:{'@id':productUrl+'#breadcrumb'}},{'@type':'BreadcrumbList','@id':productUrl+'#breadcrumb',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:p.name,item:productUrl}]}]};
-    return page({title:pageTitle,description,url:productUrl,image:src,ogType:'product',body,structured});
+    return page({title:pageTitle,description,url:productUrl,image:src,ogType:'product',body,structured,extraHead:blogHead});
   });
   res.set({'Cache-Control':'public, max-age=60','ETag':cached.etag});
   if(p.created_at){
@@ -463,12 +463,11 @@ module.exports = function ({get, all}) {
     ?v=nka1 css, same unicode-range subsets, same-origin so the CSP's
     font-src fallback to default-src 'self' keeps working). */
  const blogHead = `<link rel="preload" href="/assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1">`;
- /* MAVI Journal design system — palette matches the storefront
-    (#17294b navy / #a3815c gold / #fffdfa cream on #f7f3ed). This block is
-    emitted inside <body> AFTER the shared <head> style, so equal-specificity
-    rules here (header/footer/.box/.related) win the cascade for journal
-    pages without touching the product pages. */
- const blogCss = `<style>
+ /* Shared brand shell for the journal AND the product pages (owner 10.12:
+    «اكتشفي لكل فستان» must match the design too). Emitted in <body> after
+    the shared <head> style, so equal-specificity rules win the cascade
+    without touching any other page. Palette: #17294b / #a3815c / #fffdfa. */
+ const brandShellCss = `
  body{font-family:'Noto Kufi Arabic','Segoe UI',Tahoma,Arial,sans-serif}
  header{background:#fffdfa;border-bottom:1px solid #e8ded0}
  .brand{font-family:'Noto Kufi Arabic',Georgia,serif;font-weight:800;font-size:26px;letter-spacing:.1em}
@@ -480,6 +479,16 @@ module.exports = function ({get, all}) {
  .crumb a:hover{color:#a3815c;text-decoration:underline;text-underline-offset:3px}
  .crumb .sep{color:#cbb79c}
  .crumb .here{color:#17294b;font-weight:600}
+ .box{background:#fffdfa;border:1px solid #e8ded0;border-radius:16px;padding:clamp(20px,3vw,30px);margin:30px 0;box-shadow:0 1px 2px rgba(23,41,75,.05)}
+ .box h2{font-size:20px}
+ .box p{margin:12px 0}
+ .blog-404{max-width:760px;margin:40px auto 70px}
+ footer{background:#17294b;border-top:none;color:#c9d4e6;margin-top:64px;padding:30px 0;font-size:13px}
+ footer a{color:#fffdfa;text-decoration:none;font-weight:600}
+ footer a:hover{color:#d9b98c}
+ @media (prefers-reduced-motion:reduce){.blog-card,.related-card,.back,.button{transition:none}}
+ `;
+ const blogCss = `<style>${brandShellCss}
  .blog-hero{position:relative;overflow:hidden;background:linear-gradient(155deg,#17294b 0%,#1e3766 62%,#25437c 100%);color:#fffdfa;border-radius:16px;padding:clamp(30px,5vw,56px);margin:20px 0 34px}
  .blog-hero::before{content:'';position:absolute;inset-inline-end:-60px;top:-90px;width:240px;height:240px;border-radius:50%;border:1px solid rgba(217,185,140,.25)}
  .blog-hero::after{content:'';position:absolute;inset-inline-start:-90px;bottom:-120px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(163,129,92,.35),rgba(163,129,92,0) 70%)}
@@ -508,9 +517,6 @@ module.exports = function ({get, all}) {
  .article li::marker{color:#a3815c}
  .article a{color:#172c50;font-weight:700;text-decoration:underline;text-decoration-color:rgba(163,129,92,.55);text-decoration-thickness:2px;text-underline-offset:3px}
  .article a:hover{color:#a3815c;text-decoration-color:#a3815c}
- .box{background:#fffdfa;border:1px solid #e8ded0;border-radius:16px;padding:clamp(20px,3vw,30px);margin:30px 0;box-shadow:0 1px 2px rgba(23,41,75,.05)}
- .box h2{font-size:20px}
- .box p{margin:12px 0}
  .faq-a{color:#59616a}
  .box.blog-cta{background:linear-gradient(150deg,#17294b,#25437c);border-color:#25437c;color:#dbe4f3;margin-top:44px}
  .box.blog-cta h2{color:#fffdfa}
@@ -522,11 +528,6 @@ module.exports = function ({get, all}) {
  .related-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
  .related-card{display:block;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px;padding:22px;text-decoration:none;color:#17294b;font-size:15.5px;line-height:1.7;font-weight:700;transition:transform .22s,box-shadow .22s,border-color .22s}
  .related-card:hover{transform:translateY(-3px);border-color:#c9a97a;box-shadow:0 14px 28px -14px rgba(23,41,75,.28)}
- footer{background:#17294b;border-top:none;color:#c9d4e6;margin-top:64px;padding:30px 0;font-size:13px}
- footer a{color:#fffdfa;text-decoration:none;font-weight:600}
- footer a:hover{color:#d9b98c}
- .blog-404{max-width:760px;margin:40px auto 70px}
- @media (prefers-reduced-motion:reduce){.blog-card,.related-card,.back{transition:none}}
  .blog-figure{margin:34px 0 10px;background:#fffdfa;border:1px solid #e8ded0;border-radius:16px;padding:clamp(18px,3vw,28px);box-shadow:0 1px 2px rgba(23,41,75,.05)}
  .blog-figure figcaption{font-size:13.5px;font-weight:700;color:#8a6a45;margin-bottom:14px;padding-bottom:10px;border-bottom:1px dashed #e8ded0}
  .fig-steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:figstep}
@@ -549,6 +550,12 @@ module.exports = function ({get, all}) {
  .fig-flow i{color:#a3815c;font-style:normal;font-weight:800}
  .fig-video video{width:100%;aspect-ratio:16/9;background:#121E48;border-radius:12px;display:block}
  .fig-photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,240px));gap:14px}
+ .blog-figure-strip figcaption{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+ .fig-nav{display:flex;gap:8px}
+ .fig-nav button{width:36px;height:36px;border-radius:50%;border:1px solid #e8ded0;background:#fffdfa;color:#17294b;font-family:inherit;font-size:19px;font-weight:800;line-height:1;cursor:pointer;transition:border-color .2s,color .2s,background .2s}
+ .fig-nav button:hover{border-color:#a3815c;background:#a3815c;color:#fffdfa}
+ .fig-strip{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 10px;scrollbar-width:thin;scrollbar-color:#cbb79c transparent}
+ .fig-strip .fig-photo{flex:0 0 200px;scroll-snap-align:start}
  .fig-photo{display:block;text-decoration:none}
  .fig-photo img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:12px;border:1px solid #e8ded0;display:block;background:#f7f3ed}
  .fig-photo span{display:flex;flex-direction:column;gap:2px;margin-top:8px}
@@ -557,6 +564,36 @@ module.exports = function ({get, all}) {
  .fig-photo:hover img{border-color:#c9a97a}
  @media(max-width:900px){.blog-list{grid-template-columns:repeat(2,1fr)}.related-grid{grid-template-columns:repeat(2,1fr)}}
  @media(max-width:640px){.blog-list{grid-template-columns:1fr}.related-grid{grid-template-columns:1fr}.blog-hero{padding:26px 22px;margin:12px 0 26px;border-radius:13px}.crumb{margin-top:14px}main{padding-top:20px}.fig-compare{font-size:12.5px;grid-template-columns:76px 1fr 1fr}.fig-compare>div{padding:7px 9px}.fig-steps li{padding:11px 12px}}
+ </style>`;
+ /* Product page («اكتشفي لكل فستان») — same brand shell, product-specific
+    parts. SEO untouched: canonical/JSON-LD (Product/EGP/MadeToOrder +
+    Breadcrumb + full image list)/og rules all stay; the visible changes are
+    typography (Noto Kufi Arabic), the styled breadcrumb and cards/buttons. */
+ const productCss = `<style>${brandShellCss}
+ .photo{background:#fffdfa;border:1px solid #e8ded0;border-radius:16px;padding:clamp(16px,3vw,26px);box-shadow:0 1px 2px rgba(23,41,75,.05)}
+ .photo img{border-radius:10px}
+ .gallery-extra img{border-radius:10px}
+ .eyebrow{font-weight:700}
+ h1{font-weight:800;font-size:clamp(27px,4vw,38px);line-height:1.55}
+ .intro{font-size:15.5px;line-height:1.9;color:#42506b}
+ .price{color:#17294b;font-weight:800;font-size:29px;letter-spacing:.02em}
+ .button{background:#17294b;color:#fffdfa;border:none;padding:14px 26px;border-radius:12px;font-family:inherit;font-size:15px;font-weight:700;text-decoration:none;transition:transform .2s,background .2s;box-shadow:0 2px 6px -2px rgba(23,41,75,.35)}
+ .button:hover{background:#a3815c;transform:translateY(-2px)}
+ .button.alt{background:transparent;color:#17294b;border:1.5px solid #17294b;box-shadow:none}
+ .button.alt:hover{border-color:#a3815c;color:#a3815c;transform:translateY(-2px);background:transparent}
+ .details-list{padding-inline-start:20px}
+ .details-list li{margin:10px 0;color:#333c47}
+ .details-list li::marker{color:#a3815c;font-weight:800}
+ .related{border-top:1px solid #e3d8ca;margin-top:54px;padding-top:34px}
+ .related h2{font-size:24px;color:#17294b;margin:0 0 18px}
+ .related-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+ .related-card{display:block;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px;padding:16px;text-decoration:none;color:#17294b;transition:transform .22s,box-shadow .22s,border-color .22s}
+ .related-card:hover{transform:translateY(-3px);border-color:#c9a97a;box-shadow:0 14px 28px -14px rgba(23,41,75,.28)}
+ .related-card img{width:100%;aspect-ratio:3/4;height:auto;object-fit:cover;border-radius:10px;background:#f7f3ed}
+ .related-card strong{display:block;margin:10px 0 4px;font-size:15.5px;line-height:1.6;color:#17294b}
+ .related-card span{color:#8a6a45;font-weight:700;font-size:14px}
+ @media(max-width:900px){.related-grid{grid-template-columns:repeat(2,1fr)}}
+ @media(max-width:640px){.related-grid{grid-template-columns:1fr}.crumb{margin-top:14px}main{padding-top:20px}}
  </style>`;
  /* ---- visual guides (owner 10.12: «استرشادات سواء فيديو او صور حسب
     الملائم لكل منشور») -----------------------------------------------------
@@ -579,24 +616,28 @@ module.exports = function ({get, all}) {
  const IC_DROPLET = 'M12 3c3 3.5 6 6.5 6 10a6 6 0 1 1-12 0c0-3.5 3-6.5 6-10z';
  const IC_IRON = 'M4 18h16c0-6-4-9-9-9H4v3h7c3 0 5 2 5 6zM4 12h4';
  const IC_CAMERA = 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z';
- /* Winter guide photos: real made+active styles whose fabric is a winter
-    fabric (velvet/wool/suede/knit per the article's own fabric list). If
-    the catalogue has none, the figure falls back to the fabric summary —
+ /* Winter guide photos: REAL made+active styles whose fabric is a winter
+    fabric (velvet/wool/suede/knit per the article's own fabric list).
+    Dynamic (owner 10.12: «كل ما فستان يضاف يظهر»): the query runs on every
+    cache rebuild and routerCache keys off the catalogue version, so a new
+    winter dress appears on the article as soon as it is added — no redeploy.
+    If the catalogue has none, the figure falls back to the fabric summary —
     never a placeholder image. */
- const blogWinterPhotos = () => {
+ const blogWinterStyles = () => {
    try {
-     const rows = all(`SELECT s.id FROM styles s JOIN style_fabrics sf ON sf.style_id=s.id
+     const rows = all(`SELECT s.id,s.name,s.price,s.sale_price FROM styles s JOIN style_fabrics sf ON sf.style_id=s.id
         WHERE s.active=1 AND s.type='made' AND (sf.name LIKE '%قطيف%' OR sf.name LIKE '%جوخ%' OR sf.name LIKE '%شمواه%' OR sf.name LIKE '%صوف%' OR sf.name LIKE '%تريكوه%')
-        GROUP BY s.id ORDER BY s.id LIMIT 2`) || [];
+        GROUP BY s.id ORDER BY s.id`) || [];
      if (!rows.length) return [];
      const photos = all('SELECT style_id,id FROM style_images ORDER BY is_primary DESC,id') || [];
      const primary = new Map();
      for (const ph of photos) if (!primary.has(ph.style_id)) primary.set(ph.style_id, ph.id);
      const out = [];
-     for (const s of rows) { const pid = primary.get(s.id); if (pid) out.push({ styleId: s.id, url: '/api/catalogue/images/' + Number(pid) }); }
+     for (const s of rows) { const pid = primary.get(s.id); if (pid) out.push({ styleId: s.id, name: String(s.name || ''), price: Number(s.sale_price ?? s.price), url: '/api/catalogue/images/' + Number(pid) }); }
      return out;
    } catch (_) { return []; }
  };
+ const blogWinterPhotos = () => blogWinterStyles().map((w) => ({ styleId: w.styleId, url: w.url }));
  const BLOG_FIGURES = {
    'made-to-measure-guide': () => `<figure class="blog-figure"><figcaption>ملخص بصري — من الفكرة للاستلام في ٤ خطوات</figcaption><ol class="fig-steps"><li><b>اختاري التصميم</b><span>موديل من الكتالوج أو صورة تصميمك من صفحة التصميم الخاص</span></li><li><b>سجّلي مقاساتك</b><span>بالسنتيمتر مرة واحدة في حسابك — الصدر والوسط والهيب والطول</span></li><li><b>المراجعة والعربون</b><span>بنأكد التفاصيل وتكلفة التوصيل قبل أي دفع</span></li><li><b>التنفيذ والاستلام</b><span>٥–١٤ يوم عمل وتوصيل لباب البيت في أي محافظة</span></li></ol></figure>`,
    'measurements-at-home': () => `<figure class="blog-figure blog-figure-video"><figcaption>فيديو MAVI الإرشادي — دليل أخذ المقاسات بالمازورة في دقيقتين (٧ مقاسات أساسية)</figcaption><div class="fig-video"><video controls playsinline preload="none" poster="/brand/measurements-poster.webp"><source src="/brand/measurements-guide.mp4" type="video/mp4"></video></div></figure>`,
@@ -606,8 +647,8 @@ module.exports = function ({get, all}) {
    'ordering-process-timeline': () => `<figure class="blog-figure"><figcaption>ملخص بصري — الخطوات من الطلب للاستلام</figcaption><div class="fig-flow"><b>اختاري الموديل</b><i>←</i><b>سجّلي المقاسات</b><i>←</i><b>مراجعة وتكلفة التوصيل</b><i>←</i><b>تأكيد العربون</b><i>←</i><b class="fig-hot">التنفيذ ٥–١٤ يوم عمل</b><i>←</i><b>التوصيل والاستلام</b></div></figure>`,
    'custom-design-from-photo': () => `<figure class="blog-figure"><figcaption>ملخص بصري — صورتك تبدأ منها القطعة</figcaption><ol class="fig-steps"><li><b>ارفعي لحد ١٠ صور</b><span>مع اللون والخامة والتعديلات اللي في بالك</span></li><li><b>سجّلي مقاساتك</b><span>بالسنتيمتر في حسابك — وفيديو دقيقتين بيوريكِ الطريقة</span></li><li><b>المراجعة والسعر</b><span>بنرجّعلكِ التعديلات والخامة والعرض — مفيش دفع قبل موافقتك</span></li><li><b>التنفيذ والتوصيل</b><span>٥–١٤ يوم عمل بعد العربون وتوصيل لكل محافظات مصر</span></li></ol></figure>`,
    'winter-occasion-dresses': () => {
-     const w = blogWinterPhotos();
-     if (w.length) return `<figure class="blog-figure"><figcaption>موديلات من كتالوج MAVI بخامات الشتاء</figcaption><div class="fig-photos">${w.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img src="${p.url}" alt="موديل من كتالوج MAVI بخامة شتوية" loading="lazy"><span><b>تصفحي الموديل</b><i>واختاري خامته ولونه ومقاسك من صفحته</i></span></a>`).join('')}</div></figure>`;
+     const w = blogWinterStyles();
+     if (w.length) return `<figure class="blog-figure blog-figure-strip"><figcaption><span>موديلات MAVI بخامات الشتاء (${w.length} موديل) — بتتحدّث تلقائيًا مع كل إضافة للكتالوج</span><span class="fig-nav"><button type="button" onclick="var s=document.getElementById('figstrip');s.scrollBy({left:-300,behavior:'smooth'})" aria-label="الصور اللي بعد كده">‹</button><button type="button" onclick="var s=document.getElementById('figstrip');s.scrollBy({left:300,behavior:'smooth'})" aria-label="الصور اللي فاتت">›</button></span></figcaption><div class="fig-strip" id="figstrip">${w.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img loading="lazy" decoding="async" src="${p.url}" alt="${esc(p.name)} من MAVI — تفصيل على المقاس"><span><b>${esc(p.name)}</b><i>${esc(p.price.toLocaleString('en-US'))} جنيه</i></span></a>`).join('')}</div></figure>`;
      return `<figure class="blog-figure"><figcaption>ملخص بصري — خامات الشتاء بالترتيب</figcaption><div class="fig-grid"><div class="fig-chip">${figIcon(IC_HANGER)}<b>مخمل — أول اختيار</b><span>دفء وقوام وثبات بيخلي القصّة الواسعة تبان مرتبة</span></div><div class="fig-chip">${figIcon(IC_TAG)}<b>كريب تقيل — عملي</b><span>سهل العناية وبيثبت شكله</span></div><div class="fig-chip">${figIcon(IC_CAMERA)}<b>ساتان بطبقات — للمسائيات</b><span>لو المكان مدفّأ — لمعة ودفء مع بعض</span></div></div></figure>`;
    },
  };
