@@ -120,6 +120,60 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert.equal(miss.status, 404);
     const missHtml = await miss.text();
     assert(missHtml.includes('noindex'), 'unknown slug must be noindex');
+    assert(missHtml.includes('aria-label="مسار الصفحة"'), 'the 404 shell keeps the visible breadcrumb');
+
+    // --- winter strip reflects the LIVE catalogue (owner 10.12: «كل ما
+    //     فستان يضاف يظهر بسكرول») ------------------------------------------
+    {
+      const winterRows = [
+        { id: 'DR-04', name: 'فستان مخمل شتوي', price: 900, sale_price: null },
+        { id: 'ST-01', name: 'فستان جوخ', price: 800, sale_price: 700 },
+      ];
+      const app2 = express();
+      app2.use(require('../src/store-search-pages')({
+        get: (sql) => (String(sql).includes('FROM styles WHERE')
+          ? { id: 'DR-04', name: 'فستان مخمل شتوي', note: '', price: 900, sale_price: null, created_at: '2026-12-01 10:00:00' }
+          : null),
+        all: (sql) => {
+          if (String(sql).includes('JOIN style_fabrics')) return winterRows;
+          if (String(sql).includes('FROM style_images')) return [{ style_id: 'DR-04', id: 5 }, { style_id: 'ST-01', id: 9 }];
+          return [];
+        },
+      }));
+      const server2 = app2.listen(0, '127.0.0.1');
+      await new Promise((res) => server2.once('listening', res));
+      try {
+        const base2 = 'http://127.0.0.1:' + server2.address().port;
+        const wRes = await fetch(base2 + '/store/blog/winter-occasion-dresses');
+        assert.equal(wRes.status, 200);
+        const wHtml = await wRes.text();
+        assert(wHtml.includes('fig-strip'), 'winter guide must list the real catalogue styles in a scroll strip');
+        assert(wHtml.includes('fig-nav'), 'the strip must ship scroll buttons');
+        assert(wHtml.includes('/store/product/DR-04') && wHtml.includes('/store/product/ST-01'),
+          'strip cards must link the real product pages');
+        assert(wHtml.includes('/api/catalogue/images/5') && wHtml.includes('/api/catalogue/images/9'),
+          'strip cards must use the real primary photos');
+        assert(wHtml.includes('بتتحدّث تلقائيًا مع كل إضافة للكتالوج'), 'the strip caption must state the dynamic behaviour');
+        const wLd = JSON.parse(wHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+        const wPost = wLd['@graph'].find((n) => n['@type'] === 'BlogPosting');
+        assert(Array.isArray(wPost.image) && wPost.image.some((u) => String(u).includes('/api/catalogue/images/')),
+          'winter BlogPosting.image must include the real catalogue photos');
+        // with an empty catalogue the same article falls back to the fabric summary — never a placeholder
+        const empty = await fetch(base + '/store/blog/winter-occasion-dresses');
+        const emptyHtml = await empty.text();
+        assert(emptyHtml.includes('fig-chip'), 'no winter styles → fabric summary fallback');
+
+        // product page («اكتشفي لكل فستان») shares the journal design — SEO contracts intact
+        const prodRes = await fetch(base2 + '/store/product/DR-04');
+        assert.equal(prodRes.status, 200);
+        const prodHtml = await prodRes.text();
+        assert(prodHtml.includes('/assets/fonts/noto-kufi-arabic.css'), 'product page must load the brand font');
+        assert(prodHtml.includes('aria-current="page"'), 'product page must show the styled breadcrumb');
+        const prodLd = JSON.parse(prodHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+        const prodTypes = prodLd['@graph'].map((n) => n['@type']);
+        assert(prodTypes.includes('Product') && prodTypes.includes('BreadcrumbList'), 'product JSON-LD contracts must survive the restyle');
+      } finally { server2.close(); }
+    }
 
     // --- discovery: sitemap + robots + llms --------------------------------
     const sm = await (await fetch(base + '/sitemap.xml')).text();
