@@ -567,7 +567,7 @@ const TEXT_FAMILY_SIGNALS = [
   ['care', /عناية|بطاقة العناية|رش العطر|علقي الفستان|بعد الاستلام|غسيل|احفظيه|العناية بالفستان/],
   ['delivery', /موعد التسليم|تسليم|توصيل|شحن|استلمت/],
   ['custom', /تصميمك|تصميم خاص|ابعتيلنا تصميم|ابعتي التصميم|من رسمة|صورة تصميم/],
-  ['season', /موسم|شتاء|صيف|رمضان|أعياد|مناسبة كبيرة|جوازات/],
+  ['season', /موسم|شتا|صيف|رمضان|أعياد|مناسبة كبيرة|جوازات/],
   ['arrivals', /وصل حديثًا|وصل جديد|أحدث|تشكيلة جديدة|قطع جديدة|جديد MAVI/],
   ['ops', /طلبات متأخرة|مخزون|فواتير|عمليات|متأخرة عن الموعد/],
   ['channel', /فيسبوك|إنستجرام|حملة|ترويج|قناة|محتوى|إعلان مدفوع/],
@@ -576,10 +576,15 @@ function familyFromText(row) {
   if (!row) return null;
   let steps = [];
   try { steps = JSON.parse(row.steps_json || '[]'); } catch (_) { steps = []; }
-  const text = [row.title_ar, row.post_ar, row.body_ar, row.analysis_ar, (Array.isArray(steps) ? steps : []).join(' ')]
+  const title = String(row.title_ar || '');
+  const body = [row.post_ar, row.body_ar, row.analysis_ar, (Array.isArray(steps) ? steps : []).join(' ')]
     .filter(Boolean).join(' ');
-  if (!text) return null;
-  for (const [fam, re] of TEXT_FAMILY_SIGNALS) if (re.test(text)) return fam;
+  // the TITLE states the idea's subject and decides first — the body only
+  // fills in when the title is neutral (a care paragraph inside a
+  // winter-styling campaign must not drag the whole kit to care)
+  for (const [fam, re] of TEXT_FAMILY_SIGNALS) if (re.test(title)) return fam;
+  if (!body) return null;
+  for (const [fam, re] of TEXT_FAMILY_SIGNALS) if (re.test(body)) return fam;
   return null;
 }
 function familyFor(row) {

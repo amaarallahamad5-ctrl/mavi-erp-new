@@ -114,6 +114,13 @@ const campRow = { topic: 'ai_research', plan_kind: 'channel',
   post_ar: 'نشتغل حملة إعلان مدفوع على فيسبوك هذا الأسبوع بميزانية محدودة.',
   steps_json: '[]' };
 assert.strictEqual(F.familyFor(campRow), 'channel', 'a true campaign still maps to channel');
+// the TITLE decides first: a care paragraph inside a winter-styling
+// campaign must not drag the whole kit to care (observed live 10.12)
+const winterRow = { topic: 'ai_research', plan_kind: 'channel',
+  title_ar: 'حملة فيسبوك: اختاري إطلالة مناسبتك الشتوية من تصاميم MAVI',
+  post_ar: 'اختاري فستانك. بعد الاستلام احفظيه في مكان جاف واتبعي تعليمات العناية للقماش.',
+  steps_json: '[]' };
+assert.strictEqual(F.familyFor(winterRow), 'channel', 'the title states the subject and wins');
 console.log('KIT-UNIT-OK');
 `;
   const unit = spawnSync(process.execPath, ['-e', script], { cwd: ROOT, encoding: 'utf8', env: { ...process.env } });
