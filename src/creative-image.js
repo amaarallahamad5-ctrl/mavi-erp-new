@@ -59,9 +59,14 @@ function creativeImageVersion(day) {
     try {
       const st = fs.statSync(cacheFileFor(day, provider));
       if (st.size >= MIN_BYTES) return (provider === 'qwen' ? 'q' : 'f') + st.mtimeMs.toString(36) + '-' + st.size.toString(36);
-    } catch (_) { /* not generated yet */ }
+    } catch (_) { /* not on disk (restart wiped it) */ }
   }
-  return '';
+  // the disk is empty: the DB copy's own timestamp versions the URL
+  const row = dbPhotoFor(day);
+  if (row) return (row.provider === 'pollinations' ? 'f' : 'q') + (Number(row.updated_at) || 0).toString(36);
+  // nothing anywhere yet (the day's first generation is in flight): force a
+  // FRESH origin fetch — never the CDN's stale copy of an older photo
+  return 'n' + Date.now().toString(36);
 }
 
 function creativeImageUrl(day) {
@@ -147,12 +152,29 @@ function fileSizeAt(file) {
 }
 
 /* newest usable photo: Qwen's file wins, the free endpoint's file (written
-   before the key existed, or after Qwen failed) is the legacy fallback */
+   before the key existed, or after Qwen failed) is the legacy fallback.
+   The container's disk is EPHEMERAL — a restart wipes data/fahmy-creative
+   while the DB (on the platform's volume) survives — so when the disk comes
+   back empty the DB copy is rehydrated from there. */
 function loadCached(day) {
   const q = cacheFileFor(day, 'qwen');
   if (fileSizeAt(q) >= MIN_BYTES) return { file: q, provider: 'qwen' };
   const legacy = cacheFileFor(day, 'pollinations');
   if (fileSizeAt(legacy) >= MIN_BYTES) return { file: legacy, provider: 'pollinations' };
+  const row = dbPhotoFor(day);
+  if (row) {
+    const provider = row.provider === 'pollinations' ? 'pollinations' : 'qwen';
+    try {
+      fs.mkdirSync(CACHE_DIR, { recursive: true });
+      const file = cacheFileFor(day, provider);
+      const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+      fs.writeFileSync(tmp, row.data);
+      fs.renameSync(tmp, file);
+      return { file, provider };
+    } catch (_) {
+      return { buffer: row.data, provider }; // serve straight from the DB
+    }
+  }
   return null;
 }
 
@@ -166,7 +188,37 @@ function markQwenFailed(day) {
   } catch (_) { /* marker is best-effort: worst case we re-probe once */ }
 }
 
+/* the day's photo lives in the DB too: the disk dies with the container
+   (a restart on 10.12 wiped it mid-day and the owner saw the CDN's stale
+   copy — «لقيت الصورة القديم زي ما هي»), the DB survives. One generation
+   per day, restart or not, and the photo never changes mid-day. */
+function ensurePhotoTable() {
+  try {
+    dbRun('CREATE TABLE IF NOT EXISTS fahmy_photos(day TEXT PRIMARY KEY, provider TEXT NOT NULL, data BLOB NOT NULL, updated_at INTEGER NOT NULL)');
+    return true;
+  } catch (_) { return false; }
+}
+function persistPhoto(day, buf, provider) {
+  if (!ensurePhotoTable()) return;
+  try {
+    dbRun(
+      'INSERT INTO fahmy_photos(day, provider, data, updated_at) VALUES(?,?,?,?) ' +
+      'ON CONFLICT(day) DO UPDATE SET provider = excluded.provider, data = excluded.data, updated_at = excluded.updated_at',
+      day, provider, buf, Date.now()
+    );
+  } catch (_) { /* best-effort: the disk copy still serves */ }
+}
+function dbPhotoFor(day) {
+  if (!ensurePhotoTable()) return null;
+  try {
+    const row = get('SELECT provider, data, updated_at FROM fahmy_photos WHERE day = ?', day);
+    if (row && row.data && row.data.length >= MIN_BYTES) return row;
+  } catch (_) { /* no table, no row — the chain continues */ }
+  return null;
+}
+
 function savePhoto(day, buf, provider) {
+  persistPhoto(day, buf, provider);
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     const file = cacheFileFor(day, provider);
@@ -177,7 +229,9 @@ function savePhoto(day, buf, provider) {
     // qwen file, and keeping the older photo means a later restart still
     // serves a real image instead of a broken box
     return { file, provider };
-  } catch (_) { return null; }
+  } catch (_) {
+    return { buffer: buf, provider }; // disk full/locked: the DB copy serves
+  }
 }
 
 const inflight = new Map();
@@ -387,6 +441,7 @@ pub.get('/:file', async (req, res) => {
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'public, max-age=86400',
   });
+  if (out.buffer) return res.send(out.buffer); // served straight from the DB
   res.sendFile(out.file);
 });
 

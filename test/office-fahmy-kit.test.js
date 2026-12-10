@@ -57,6 +57,8 @@ test('Fahmy kit: schema, builders, calm UI surface, anti-repetition rotation', (
   assert.ok(ciSrc.includes('markQwenFailed'), 'a failing key is not hammered the same day');
   assert.ok(ciSrc.includes('X-Creative-Provider'), 'the served photo says which generator drew it');
   assert.ok(ciSrc.includes('creativeImageVersion'), 'the photo URL is cache-busted from the file itself (mtime+size)');
+  assert.ok(ciSrc.includes('fahmy_photos'), 'the day photo also lives in the DB — the container disk is wiped by every restart');
+  assert.ok(ciSrc.includes("'n' + Date.now()"), 'a photo that exists nowhere forces a fresh origin fetch, never the CDN stale copy');
   assert.ok(src.includes('creativeImageUrl(row.day)'), 'a stored spec re-versions the photo URL on every read, so no CDN can serve a stale photo');
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'public/admin/index.html'), 'utf8');
   assert.ok(/office\.js\?v=office3\d/.test(htmlSrc), 'the admin bundle carries a cache-busted version');
