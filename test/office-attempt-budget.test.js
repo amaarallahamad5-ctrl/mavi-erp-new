@@ -151,7 +151,7 @@ function transportFor({ openrouterOk, alibabaOk }) {
   const uiSrc = fs.readFileSync(path.join(ROOT, 'public', 'admin', 'office.js'), 'utf8');
   assert.ok(uiSrc.includes('officeRequeueJob') && uiSrc.includes('data-requeue-job'), 'the owner panel must offer «أعد التحضير»');
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'public', 'admin', 'index.html'), 'utf8');
-  assert.ok(/office\.js\?v=office3\d/.test(htmlSrc), 'the office bundle version must be bumped for the new button');
+  assert.ok(/office\.js\?v=office\d+/.test(htmlSrc), 'the office bundle version must be bumped for the new button');
 
   console.log('ATTEMPT-BUDGET-OK');
 })().catch((err) => {

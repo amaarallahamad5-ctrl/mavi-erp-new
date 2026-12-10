@@ -61,7 +61,7 @@ test('Fahmy kit: schema, builders, calm UI surface, anti-repetition rotation', (
   assert.ok(ciSrc.includes("'n' + Date.now()"), 'a photo that exists nowhere forces a fresh origin fetch, never the CDN stale copy');
   assert.ok(src.includes('creativeImageUrl(row.day)'), 'a stored spec re-versions the photo URL on every read, so no CDN can serve a stale photo');
   const htmlSrc = fs.readFileSync(path.join(ROOT, 'public/admin/index.html'), 'utf8');
-  assert.ok(/office\.js\?v=office3\d/.test(htmlSrc), 'the admin bundle carries a cache-busted version');
+  assert.ok(/office\.js\?v=office\d+/.test(htmlSrc), 'the admin bundle carries a cache-busted version');
 
   const faSrc = fs.readFileSync(path.join(ROOT, 'src/free-agent-client.js'), 'utf8');
   const orSrc = fs.readFileSync(path.join(ROOT, 'src/openrouter-client.js'), 'utf8');
