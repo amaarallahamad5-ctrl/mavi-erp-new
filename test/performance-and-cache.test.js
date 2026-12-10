@@ -121,6 +121,47 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     const catAfterJson = await catAfter.json();
     assert(catAfterJson.styles.some(s => s.id === 'CACHE-TEST-01'), 'New style missing after invalidation');
 
+    // 4b. Freshness contracts (owner 10.12: «ظهر كدة وبتقيل»).
+    // Public photo blobs are immutable (style_images.id is AUTOINCREMENT, never
+    // reused), so the browser may pin them for a year; every new upload gets a
+    // new id and therefore a fresh URL. This is what stops the catalogue from
+    // re-downloading every photo on every visit.
+    const imgData = 'data:image/png;base64,' + fs.readFileSync(path.join(root, 'public/brand/icon-192.png')).toString('base64');
+    const imgRes = await fetch(base + '/api/admin/catalogue/styles/CACHE-TEST-01/images', {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ image: imgData })
+    });
+    assert.equal(imgRes.status, 200);
+    const { id: imgId } = await imgRes.json();
+    const imgPub = await fetch(base + '/api/catalogue/images/' + Number(imgId), { method: 'HEAD' });
+    assert.equal(imgPub.status, 200);
+    assert.equal(imgPub.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+
+    // Storefront HTML must always revalidate (ETag 304), never sit 5 minutes:
+    // stale homes are what mixed the old journal list into the new design.
+    const storeIdx = await fetch(base + '/store/index.html', { method: 'HEAD' });
+    assert.equal(storeIdx.status, 200);
+    assert.equal(storeIdx.headers.get('cache-control'), 'no-cache');
+
+    const prodPage = await fetch(base + '/store/product/CACHE-TEST-01');
+    assert.equal(prodPage.status, 200);
+    assert.equal(prodPage.headers.get('cache-control'), 'no-cache');
+    const prod304 = await fetch(base + '/store/product/CACHE-TEST-01', {
+      headers: { 'If-None-Match': prodPage.headers.get('etag') }
+    });
+    assert.equal(prod304.status, 304);
+
+    const blogPage = await fetch(base + '/store/blog');
+    assert.equal(blogPage.headers.get('cache-control'), 'no-cache');
+
+    // Service worker: network-first, cache bumped to v2, legacy caches purged.
+    const swRes = await fetch(base + '/sw.js');
+    assert.equal(swRes.status, 200);
+    const swText = await swRes.text();
+    assert(swText.includes("'mavi-v2'"), 'SW cache must be versioned mavi-v2');
+    assert(swText.includes('caches.delete'), 'SW activate must delete legacy caches');
+
     // Verify /orders pagination vs full compatibility.
     const ordersAll = await (await fetch(base + '/api/admin/orders', { headers: authHdr })).json();
     const ordersP1 = await (await fetch(base + '/api/admin/orders?limit=2&offset=0', { headers: authHdr })).json();

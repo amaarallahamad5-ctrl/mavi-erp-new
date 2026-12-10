@@ -418,7 +418,7 @@ module.exports = function ({get, all}) {
    const structured={'@context':'https://schema.org','@graph':[productLd,{'@type':'WebPage','@id':productUrl+'#webpage',url:productUrl,name:pageTitle,description,inLanguage:['ar','en'],isPartOf:{'@id':origin+'/store/#website'},breadcrumb:{'@id':productUrl+'#breadcrumb'}},{'@type':'BreadcrumbList','@id':productUrl+'#breadcrumb',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:p.name,item:productUrl}]}]};
     return page({title:pageTitle,description,url:productUrl,image:src,ogType:'product',body,structured,extraHead:blogHead,langPill:`<a class="lang-pill" href="#note-en" lang="en">English</a>`});
   });
-  res.set({'Cache-Control':'public, max-age=60','ETag':cached.etag});
+  res.set({'Cache-Control':'no-cache','ETag':cached.etag});
   if(p.created_at){
     const lm=new Date(String(p.created_at).includes('T')?String(p.created_at):String(p.created_at).replace(' ','T')+'Z');
     if(!Number.isNaN(lm.getTime()))res.set('Last-Modified',lm.toUTCString());
@@ -463,7 +463,7 @@ module.exports = function ({get, all}) {
    ]},
    {'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:'الإصلاح والاسترجاع',item:url}]}
   ]};
-  res.set('Cache-Control','public, max-age=300').send(page({title,description,url,body,structured,extraHead:blogHead,langPill:`<a class="lang-pill" href="#note-en" lang="en">English</a>`}));
+  res.set('Cache-Control','no-cache').send(page({title,description,url,body,structured,extraHead:blogHead,langPill:`<a class="lang-pill" href="#note-en" lang="en">English</a>`}));
  });
  r.get('/store/custom-design',(req,res)=>{
   const title='تصميم وتفصيل فستان خاص على مقاسك | MAVI مصر';const description='عندك فكرة لفستان؟ شاركينا صورة تصميمك وتفاصيل اللون والخامة والمقاسات، وفريق MAVI يتواصل معك لتأكيد الطلب.';
@@ -479,7 +479,7 @@ module.exports = function ({get, all}) {
    {'@type':'VideoObject','@id':origin+'/store/#measurements-video',name:'دليل أخذ المقاسات الصحيحة لتفصيل الفساتين — MAVI',description:'فيديو إرشادي باللهجة المصرية لشرح طريقة أخذ 7 مقاسات بالمازورة (الصدر، الوسط، الهيب، عرض الكتف، الطول، الكم، الذراع) في دقيقتين.',thumbnailUrl:origin+'/brand/measurements-poster.webp',contentUrl:origin+'/brand/measurements-guide.mp4',uploadDate:'2026-11-02T00:00:00+02:00',duration:'PT2M26S',inLanguage:'ar'},
    {'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:'تصميم خاص',item:url}]}
   ]};
-  res.set('Cache-Control','public, max-age=300').send(page({title,description,url,body,structured,extraHead:blogHead,langPill:`<a class="lang-pill" href="#note-en" lang="en">English</a>`}));
+  res.set('Cache-Control','no-cache').send(page({title,description,url,body,structured,extraHead:blogHead,langPill:`<a class="lang-pill" href="#note-en" lang="en">English</a>`}));
  });
  /* ---- /store/blog: the MAVI journal ------------------------------------
     Owner 10.12 («صفحة زي بلوج للمنشورات فيما يخص التفصيل والقماش»): the
@@ -742,7 +742,7 @@ module.exports = function ({get, all}) {
        ] };
        return page({ title: 'مدونة MAVI — دليل التفصيل والقماش والمقاسات', description: 'مقالات عملية عن تفصيل الفساتين على المقاس، المقاسات، أنواع القماش، والعناية بالفستان — من ورشة MAVI.', url, image: defaultOg, body, structured, extraHead: blogHead, hreflangs: EN_HF(null) , langPill: `<a class="lang-pill" href="/en/store/blog" hreflang="en" lang="en">English</a>` });
      });
-     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     res.set({ 'Cache-Control': 'no-cache', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
      res.type('html').send(cached.value);
    } catch (err) { next(err); }
@@ -782,7 +782,7 @@ module.exports = function ({get, all}) {
        if (post.faq && post.faq.length) graph.push({ '@type': 'FAQPage', '@id': url + '#faq', mainEntity: post.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
        return page({ title: post.title + ' | MAVI', description: post.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph }, extraHead: blogHead, hreflangs: EN_HF(post.slug), langPill: `<a class="lang-pill" href="/en/store/blog/${encodeURIComponent(post.slug)}" hreflang="en" lang="en">English</a>` });
      });
-     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     res.set({ 'Cache-Control': 'no-cache', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
      res.type('html').send(cached.value);
    } catch (err) { next(err); }
@@ -813,7 +813,7 @@ module.exports = function ({get, all}) {
        ] };
        return page({ title: 'MAVI Journal — Made-to-Measure, Fabrics & Care Guides', description: 'Practical English guides from the MAVI workshop: made-to-measure tailoring in Egypt, measuring at home, dress fabrics, garment care, and how ordering works.', url, image: defaultOg, body, structured, langDir: 'en', hreflangs: EN_HF(null), extraHead: blogHead, langPill: `<a class="lang-pill" href="/store/blog" hreflang="ar-EG" lang="ar" dir="rtl">العربية</a>` });
      });
-     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     res.set({ 'Cache-Control': 'no-cache', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
      res.type('html').send(cached.value);
    } catch (err) { next(err); }
@@ -849,7 +849,7 @@ module.exports = function ({get, all}) {
        if (post.slug === 'measurements-at-home') graph.push({ '@type': 'VideoObject', '@id': url + '#video', name: 'دليل أخذ المقاسات الصحيحة لتفصيل الفساتين من MAVI', description: 'شرح مصور باللهجة المصرية لطريقة أخذ 7 مقاسات بالمازورة لتفصيل الفساتين في MAVI خلال دقيقتين.', thumbnailUrl: origin + '/brand/measurements-poster.webp', contentUrl: origin + '/brand/measurements-guide.mp4', uploadDate: '2026-11-02T00:00:00+02:00', duration: 'PT2M26S', inLanguage: 'ar' });
        return page({ title: en.title + ' | MAVI', description: en.description, url, image: defaultOg, ogType: 'article', body, structured: { '@context': 'https://schema.org', '@graph': graph }, langDir: 'en', hreflangs: EN_HF(post.slug), extraHead: blogHead, langPill: `<a class="lang-pill" href="/store/blog/${encodeURIComponent(post.slug)}" hreflang="ar-EG" lang="ar" dir="rtl">العربية</a>` });
      });
-     res.set({ 'Cache-Control': 'public, max-age=300', 'ETag': cached.etag });
+     res.set({ 'Cache-Control': 'no-cache', 'ETag': cached.etag });
      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
      res.type('html').send(cached.value);
    } catch (err) { next(err); }

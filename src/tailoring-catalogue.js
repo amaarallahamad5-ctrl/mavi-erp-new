@@ -23,7 +23,7 @@ function detailsBatch(styleIds){
  }
  return out;
 }
-pub.get('/images/:id',(q,r)=>{const x=get('SELECT i.image,i.image_type FROM style_images i JOIN styles s ON s.id=i.style_id WHERE i.id=? AND s.active=1 AND s.type=\'made\'',q.params.id);if(!x)return r.sendStatus(404);r.set({'Content-Type':x.image_type,'X-Content-Type-Options':'nosniff','Cache-Control':'public, max-age=300'}).send(x.image)});
+pub.get('/images/:id',(q,r)=>{const x=get('SELECT i.image,i.image_type FROM style_images i JOIN styles s ON s.id=i.style_id WHERE i.id=? AND s.active=1 AND s.type=\'made\'',q.params.id);if(!x)return r.sendStatus(404);r.set({'Content-Type':x.image_type,'X-Content-Type-Options':'nosniff','Cache-Control':'public, max-age=31536000, immutable'}).send(x.image)});
 // Authenticated staff may preview hidden catalogue photos, but only the owner can edit.
 admin.get('/styles/:id/images/:image',A.requireStaff,(q,r)=>{const x=get('SELECT image,image_type FROM style_images WHERE style_id=? AND id=?',q.params.id,q.params.image);if(!x)return r.sendStatus(404);r.set({'Content-Type':x.image_type,'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'}).send(x.image)});
 admin.use(A.requireOwner);

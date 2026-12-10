@@ -60,7 +60,8 @@ const server = app.listen(0, '127.0.0.1', async () => {
     // --- index ------------------------------------------------------------
     const idxRes = await fetch(base + '/store/blog');
     assert.equal(idxRes.status, 200);
-    assert(idxRes.headers.get('cache-control').includes('public'));
+    assert(idxRes.headers.get('cache-control').includes('no-cache'),
+      'journal must revalidate every load (owner edits + deploys appear instantly; ETag keeps it cheap)');
     const idxHtml = await idxRes.text();
     assert(idxHtml.includes('<link rel="canonical" href="'), 'index needs a canonical');
     assert(idxHtml.includes('/store/blog"'), 'index canonical must be the clean URL');
