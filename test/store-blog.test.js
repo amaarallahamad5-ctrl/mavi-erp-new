@@ -64,6 +64,10 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert(idxTypes.includes('Blog') && idxTypes.includes('ItemList') && idxTypes.includes('BreadcrumbList'),
       'index JSON-LD missing: ' + idxTypes.join(','));
     for (const p of POSTS) assert(idxHtml.includes('/store/blog/' + p.slug), 'index missing card: ' + p.slug);
+    // --- journal design contracts (owner 10.12: «شكلها يليق بجوجل») --------
+    assert(idxHtml.includes('/assets/fonts/noto-kufi-arabic.css'), 'index must load the brand font Noto Kufi Arabic');
+    assert(idxHtml.includes('blog-hero'), 'index must have the journal hero');
+    assert(idxHtml.includes('aria-label="مسار الصفحة"'), 'index must show a visible breadcrumb');
 
     // --- every article ----------------------------------------------------
     for (const p of POSTS) {
@@ -76,6 +80,8 @@ const server = app.listen(0, '127.0.0.1', async () => {
       assert(html.includes('<meta name="robots" content="index, follow'), url + ': must be indexable');
       assert(html.includes('og:type" content="article"'), url + ': og:type article required');
       assert(html.includes('<h1>' + p.title.replace(/&/g, '&amp;') + '</h1>'), url + ': h1 must be the title');
+      assert(html.includes('/assets/fonts/noto-kufi-arabic.css'), url + ': must load the brand font Noto Kufi Arabic');
+      assert(html.includes('aria-label="مسار الصفحة"'), url + ': must show a visible breadcrumb');
       // JSON-LD: BlogPosting + Breadcrumb + FAQ, all parseable
       const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
       assert(m, url + ': missing JSON-LD');
