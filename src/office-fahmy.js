@@ -14,6 +14,7 @@
 const { db, get, all, run } = require('./db');
 const { cairoDate } = require('./business-date');
 const D = require('./domain');
+const { CREATIVE_PREFIX, creativeImageUrl } = require('./creative-image');
 
 const FAHMY_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS fahmy_ideas (
@@ -619,11 +620,9 @@ function topStyleForCreative() {
     || null;
   return CREATIVE_STYLE;
 }
-function photoUrlFor(styleId) {
-  if (!styleId) return '/brand/og-cover.jpg';
-  const r = get('SELECT id FROM style_images WHERE style_id = ? ORDER BY is_primary DESC, id LIMIT 1', Number(styleId));
-  return r ? `/api/catalogue/images/${Number(r.id)}` : '/brand/og-cover.jpg';
-}
+/* The creative photo is GENERATED (src/creative-image.js): one real photo per
+   day, same-origin, keyless. The catalogue photo stays where a REAL product
+   picture is required (outreach/social cards below) — never invented there. */
 
 /* ---------- VOICE VARIETY (owner complaint 09.12 «باين إنه بيفكر بنفس
    الطريقة»): every day rotates a different STYLE — its own openers, own
@@ -825,7 +824,11 @@ function normalizeImageSpec(raw) {
     headline,
     subline: s(raw.subline, 120) || 'تفصيل على مقاسك — توصيل لكل مصر',
     product_name: s(raw.product_name, 60),
-    image_url: s(raw.image_url, 300) || '/brand/og-cover.jpg',
+    image_url: (() => {
+      const u = s(raw.image_url, 300);
+      if (u) return u;
+      return /^\d{4}-\d{2}-\d{2}$/.test(dayStr) ? creativeImageUrl(dayStr) : '/brand/og-cover.jpg';
+    })(),
     link_url: s(raw.link_url, 300) || '/store/',
     day: dayStr,
     /* variety at CREATIVE level (owner complaint «الصورة نفسها كل يوم»):
@@ -856,8 +859,9 @@ const IMAGE_FOOTERS = [
   'مقاسك بالسنتيمتر · موعدك مكتوب · توصيل لكل مصر',
 ];
 
-/* the image spec the browser draws on canvas (no image-gen keys in the repo —
-   the creative is assembled from the REAL catalogue photo + brand palette) */
+/* the image spec the browser draws on canvas. The PHOTO is a real generated
+   image (one per day, src/creative-image.js) served same-origin; the renderer
+   overlays today's headline/kicker/footer on top of it. */
 function buildImageSpecForIdea(row) {
   const fam = familyFor(row);
   const style = topStyleForCreative();
@@ -869,10 +873,29 @@ function buildImageSpecForIdea(row) {
     headline,
     subline: style ? `${style.name} — تفصيل على مقاسك وتوصيل لكل مصر` : 'تفصيل على مقاسك — توصيل لكل مصر',
     product_name: style ? style.name : '',
-    image_url: photoUrlFor(style && style.id),
+    image_url: creativeImageUrl(day),
     link_url: style ? `/store/product/${encodeURIComponent(style.id)}` : '/store/',
     day,
   });
+}
+
+/* HEAL (owner complaint 10.12 «الصور بردو بيطلع غلط… مفيش توليد صور»): any
+   stored spec that still points at the static brand card (everything saved
+   before real generation existed) is rebuilt here, once, without touching the
+   idea, the post or the ad — the owner sees a generated photo the same day
+   the code ships. */
+function healCreativeSpec(row) {
+  if (!row) return null;
+  try {
+    const raw = JSON.parse(row.image_spec_json || '{}');
+    if (raw && typeof raw === 'object' && Number.isInteger(raw.layout) &&
+        typeof raw.image_url === 'string' && raw.image_url.startsWith(CREATIVE_PREFIX) &&
+        normalizeImageSpec(raw)) return row;
+  } catch (_) { /* rebuild below */ }
+  const img = buildImageSpecForIdea(row);
+  if (!img) return row;
+  run('UPDATE fahmy_ideas SET image_spec_json = ? WHERE day = ?', JSON.stringify(img), row.day);
+  return get('SELECT * FROM fahmy_ideas WHERE day = ?', row.day) || row;
 }
 
 function rowToIdea(row) {
@@ -1254,7 +1277,7 @@ async function ensureTodayIdea(options = {}) {
     }
     await fahmyAiInflight.catch(() => {});
   }
-  const row = get('SELECT * FROM fahmy_ideas WHERE day = ?', day) || localIdeaForDay(day);
+  let row = healCreativeSpec(get('SELECT * FROM fahmy_ideas WHERE day = ?', day)) || localIdeaForDay(day);
   return rowToIdea(row);
 }
 

@@ -123,6 +123,12 @@ app.use((req, res, next) => {
 });
 app.use(stagingMiddleware);
 
+// First-party visit ledger (owner request 09.12 «لوحة النتائج والزيارات»):
+// mounted BEFORE every page route so no view is missed. Privacy-safe by design
+// — no IPs, no query strings, no full user agents — and it records only
+// successful responses. GA4 stays the consent-gated detail layer on top.
+app.use(require('./visits').middleware);
+
 // IndexNow ownership key file (registered after stagingMiddleware so staging
 // never exposes it). Engines fetch `/{key}.txt` to verify domain ownership.
 app.get(indexNow.keyPath, (_req, res) => {
@@ -179,6 +185,9 @@ app.use('/api/store/cart-custom',cartCustom.customer);
 app.use('/api/admin/cart-custom',cartCustom.admin);
 const catalogue = require('./tailoring-catalogue');
 app.use('/api/catalogue', catalogue.pub);
+/* the day's REAL generated creative photo (owner complaint 10.12): public,
+   same-origin, cached on disk — see src/creative-image.js */
+app.use('/api/fahmy/creative', require('./creative-image').pub);
 app.use('/api/admin/catalogue', express.json({limit:'3mb'}), catalogue.admin);
 const store = express.Router();
 

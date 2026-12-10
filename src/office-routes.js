@@ -984,6 +984,19 @@ function waPhone(v) {
 
 const ORDER_STATUS_AR = { new: 'مسجّل', confirmed: 'مؤكد', cut: 'قصّ', sewing: 'خياطة', ready: 'جاهزة', delivering: 'في التوصيل' };
 
+/* لوحة النتائج والزيارات (owner request 09.12): the first-party visit ledger —
+   totals, a 14-day trend, the funnel by shop section, top pages and top
+   referrer hosts. Owner-only, like every office reading surface. */
+router.get('/visits', A.requireOwner, (req, res) => {
+  try {
+    const V = require('./visits');
+    const q = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+    res.json(V.stats(q(req.query.from), q(req.query.to)));
+  } catch (_) {
+    res.status(500).json({ error: 'visits_unavailable' });
+  }
+});
+
 router.get('/today-board', A.requireOwner, (req, res) => {
   try {
     const today = new Date().toISOString().slice(0, 10);

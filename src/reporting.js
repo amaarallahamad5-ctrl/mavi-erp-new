@@ -171,6 +171,7 @@ function reportHub(from,to){
    gross_collected_in_period:grossCollected,refunded_in_period:refunded,
    outstanding_for_period_orders:outstanding,overpaid_for_period_orders:overpaid,unpriced,cancelled};
   return {from,to,today,summary,cost_detail:costs,
+   visits:require('./visits').stats(from,to),
    sales:{designs:[...salesByDesign.values()].sort((a,b)=>b.sales_before_adjustments-a.sales_before_adjustments||String(a.name).localeCompare(String(b.name))),
     colours:[...colours].map(([name,quantity])=>({name,quantity})).sort((a,b)=>b.quantity-a.quantity),
     channels:[...channels.values()].sort((a,b)=>b.sales-a.sales),orders:orderSales,

@@ -3167,7 +3167,7 @@
         <div class="of-kit-actions">
           <button type="button" class="btn primary sm" id="of-fahmy-img-dl" onclick="officeDownloadFahmyImage()">⬇️ تنزيل الصورة (1080×1080)</button>
         </div>
-        <div class="of-kit-note">مرسومة من صورة موديل حقيقي في كتالوجك + ألوان MAVI — بدون أي صور مخترعة.</div>
+        <div class="of-kit-note">صورة بتتولّد خصيصًا لحزمة اليوم (توليد حقيقي — مرة واحدة ومحفوظة على السيرفر) + ألوان MAVI والنصوص متراكبة من فوق.</div>
       </div>`;
 
     const postCard = post ? `
@@ -3494,10 +3494,12 @@
     return window.officeCopyFahmyPost(txt);
   };
 
-  /* ---------- حزمة اليوم: رسم الصورة الجاهزة (canvas، من صورة موديل حقيقي) ----------
-     The repo has NO image-generation provider (and none is invented): the
-     creative is assembled in her browser from the real catalogue photo + the
-     MAVI palette + today's headline — 1080×1080 JPEG, ready to publish. */
+  /* ---------- حزمة اليوم: رسم الصورة الجاهزة (canvas) ----------
+     The PHOTO behind the creative is REAL image generation (one photo per
+     day, server-side, cached — src/creative-image.js, served same-origin so
+     the CSP and the canvas download both work). The renderer then overlays
+     today's Arabic headline/kicker/footer/tags in the MAVI palette —
+     1080×1080 JPEG, ready to publish. */
   function ofRoundRect(ctx, x, y, w, h, r) {
     const rr = Math.max(0, Math.min(r, w / 2, h / 2));
     ctx.beginPath();
@@ -3581,24 +3583,64 @@
       ctx.fillRect(0, 0, W, H);
       ctx.direction = 'rtl';
 
-      let photo = null;
-      try {
-        photo = await new Promise((resolve) => {
-          const im = new Image();
-          im.crossOrigin = 'anonymous';
-          im.onload = () => resolve(im);
-          im.onerror = () => resolve(null);
-          im.src = String(spec.image_url || '/brand/og-cover.jpg');
+      /* the PHOTO is the real generated creative (server-generated once per
+         day, same-origin). Two honest guards:
+         1) the upstream stamps a small logo strip at the BOTTOM of the photo
+            — it is trimmed at draw time so the published 1080×1080 never
+            carries it;
+         2) if the first response is still the brand-card fallback (the day's
+            generation is in flight / rate-limited), re-probe a couple of
+            times a few seconds apart so the modal swaps to the real photo
+            without the owner reopening anything. */
+      const PHOTO_TRIM = 0.08;
+      const loadPhoto = async (url) => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await fetch(url, { cache: 'no-store', credentials: 'same-origin' });
+            const finalUrl = String((res && res.url) || url);
+            const isFallback = /\/brand\/og-cover\.jpg$/.test(finalUrl);
+            if (res && res.ok) {
+              const blob = await res.blob();
+              if (blob && blob.size > 4000 && String(blob.type || '').startsWith('image/')) {
+                const objUrl = URL.createObjectURL(blob);
+                const im = await new Promise((resolve) => {
+                  const i = new Image();
+                  i.onload = () => resolve(i);
+                  i.onerror = () => resolve(null);
+                  i.src = objUrl;
+                });
+                if (im && im.width) {
+                  if (isFallback && attempt < 2) { URL.revokeObjectURL(objUrl); /* the real photo is still generating — retry */ }
+                  else return { im, objUrl };
+                } else URL.revokeObjectURL(objUrl);
+              }
+            }
+          } catch (_) { /* probe is best-effort */ }
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 4000));
+        }
+        // last resort: the plain brand card (never a broken box)
+        return new Promise((resolve) => {
+          const i = new Image();
+          i.onload = () => resolve({ im: i, objUrl: '' });
+          i.onerror = () => resolve(null);
+          i.src = '/brand/og-cover.jpg';
         });
-      } catch (_) { photo = null; }
+      };
+      let photoEntry = null;
+      try { photoEntry = await loadPhoto(String(spec.image_url || '/brand/og-cover.jpg')); } catch (_) { photoEntry = null; }
+      const photo = photoEntry ? photoEntry.im : null;
 
       const drawCover = (x, y, w, h, r) => {
         ctx.save();
         if (r > 0) { ofRoundRect(ctx, x, y, w, h, r); ctx.clip(); } else { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); }
         if (photo && photo.width) {
-          const scale = Math.max(w / photo.width, h / photo.height);
-          const dw = photo.width * scale, dh = photo.height * scale;
-          try { ctx.drawImage(photo, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); } catch (_) { /* draw is best-effort */ }
+          // trim the upstream's bottom logo strip BEFORE scaling, so the
+          // published creative never carries it
+          const sw = photo.width;
+          const sh = Math.max(1, Math.round(photo.height * (1 - PHOTO_TRIM)));
+          const scale = Math.max(w / sw, h / sh);
+          const dw = sw * scale, dh = sh * scale;
+          try { ctx.drawImage(photo, 0, 0, sw, sh, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); } catch (_) { /* draw is best-effort */ }
         } else {
           ctx.fillStyle = P.photoFallback; ctx.fillRect(x, y, w, h);
         }
@@ -3727,6 +3769,7 @@
       }
 
       const dataUrl = cv.toDataURL('image/jpeg', 0.92);
+      try { if (photoEntry && photoEntry.objUrl) URL.revokeObjectURL(photoEntry.objUrl); } catch (_) { /* best-effort */ }
       imgEl.src = dataUrl;
       imgEl.style.display = '';
       OFFICE_STATE.fahmyImage = { dataUrl, day: spec.day || (OFFICE_STATE.fahmyKit && OFFICE_STATE.fahmyKit.day) || '' };

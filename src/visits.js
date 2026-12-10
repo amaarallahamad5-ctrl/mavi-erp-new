@@ -76,22 +76,32 @@ function refHost(ref) {
 
 const SKIP_EXT = /\.(?:js|mjs|css|png|jpe?g|webp|avif|svg|ico|woff2?|ttf|otf|mp4|webm|ogg|mp3|json|xml|txt|map|pdf|webmanifest)$/i;
 
-/* Express middleware — mounted once, before static/SEO routes. Recording is
-   best-effort: a ledger hiccup must NEVER break a page render. */
+/* Express middleware — mounted once, BEFORE every page-serving route.
+   Recording is best-effort and fires only on a SUCCESSFUL response (<400),
+   so error pages never pollute the ledger — and a ledger hiccup must NEVER
+   break a page render. */
 function middleware(req, res, next) {
   try {
     if (req.method === 'GET') {
       const p = req.path || '';
       if (p && !p.startsWith('/api/') && !p.startsWith('/admin') && !p.startsWith('/healthz')
-        && !SKIP_EXT.test(p) && !isBot(req.get('User-Agent'))) {
+        && !p.startsWith('/.well-known') && !SKIP_EXT.test(p) && !isBot(req.get('User-Agent'))) {
         const purpose = req.get('Sec-Purpose') || req.get('Purpose') || '';
         if (!/prefetch|prerender/i.test(purpose)) {
-          ensure();
-          run(
-            'INSERT INTO page_views(day, path, kind, ref, agent, created_at) VALUES(?,?,?,?,?,?)',
-            todayKey(), p, classifyPath(p), refHost(req.get('Referer')),
-            agentFamily(req.get('User-Agent')), Date.now()
-          );
+          const day = todayKey();
+          const kind = classifyPath(p);
+          const ref = refHost(req.get('Referer'));
+          const agent = agentFamily(req.get('User-Agent'));
+          const stamp = Date.now();
+          res.on('finish', () => {
+            try {
+              if (res.statusCode < 400) {
+                ensure();
+                run('INSERT INTO page_views(day, path, kind, ref, agent, created_at) VALUES(?,?,?,?,?,?)',
+                  day, p, kind, ref, agent, stamp);
+              }
+            } catch (_) { /* best-effort tracking */ }
+          });
         }
       }
     }
@@ -114,7 +124,7 @@ function countBetween(fromDay, toDay) {
 function stats(from, to) {
   ensure();
   const today = todayKey();
-  const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(String(from || '')) ? String(from) : today;
+  const fromDay = /^\d{4}-\d{2}-\d{2}$/.test(String(from || '')) ? String(from) : todayKey(29);
   const toDay = /^\d{4}-\d{2}-\d{2}$/.test(String(to || '')) ? String(to) : today;
   const seriesFrom = todayKey(13);
   const series = all(
