@@ -37,6 +37,7 @@ const POSTS = [
       { h: 'لو حصلت أي مشكلة بعد الاستلام', html:
         '<p>كل قطعة عندنا مضمونة بالشغل نفسه. لو في مشكلة بسببنا وقابلة للإصلاح، بنتحمّل شحن القطعة وإصلاحها وإعادتها بالكامل؛ ولو مش قابلة للإصلاح، بنسترجع المبلغ فورًا. التفاصيل في <a href="/store/returns">سياسة الإصلاح والاسترجاع</a>.</p>' },
     ],
+    en: "Made-to-measure starts from your body: save your measurements once, agree the design and the deposit, and the piece is cut for you alone. Production takes 5–14 working days, with delivery to every Egyptian governorate.",
     faq: [
       { q: 'كم مدة تفصيل فستان على المقاس؟', a: 'من ٥ إلى ١٤ يوم عمل حسب الموديل وتفاصيل الشغل اليدوي، ويبدأ بعد استلام العربون.' },
       { q: 'إزاي أدفع العربون؟', a: 'بالإنستاباي أو محفظة إلكترونية زي فودافون كاش، وبعد مراجعة تأكيد الدفع يبدأ التنفيذ.' },
@@ -61,6 +62,7 @@ const POSTS = [
       { h: 'تسجّليهم مرة واحدة', html:
         '<p>من حسابك في «بياناتي» تقدري تحطي مقاساتك وتحفظيها — وبتفضل معاكِ في كل طلب تاني من غير ما تعيديها. والفيديو الإرشادي في <a href="/store/custom-design">صفحة التصميم الخاص</a> بيوريكِ نفس الخطوات في دقيقتين. ولو لسه محتارة في الموديل، تصفحي <a href="/store/">كتالوج MAVI</a> واختاري اللي عاجبكِ — المقاسات هتسجّليها مرة وتكفي لكل الطلبات.</p>' },
     ],
+    en: "You only need a soft tape measure and a mirror. Measure bust, waist, hip and length over light clothing, keep the tape relaxed rather than pulled, and save the numbers once in your account.",
     faq: [
       { q: 'هل أقيس فوق ملابسي؟', a: 'الأفضل فوق ملابس خفيفة أو على الجسم مباشرة، والمتر مرتخي بدون شد.' },
       { q: 'وين أقيس الطول؟', a: 'من أعلى الكتف لحد الطول المطلوب للفستان، وأنتِ لابسة الحذاء اللي هتلبسيه معاه.' },
@@ -87,6 +89,7 @@ const POSTS = [
       { h: 'اختاري حسب المناسبة والموسم', html:
         '<ul><li><b>مناسبات الشتاء:</b> مخمل، أو كريب تقيل — دفء وقوام.</li><li><b>مناسبات الصيف:</b> شيفون، كريب خفيف — تنفّس وحركة.</li><li><b>فساتين السهرة:</b> ساتان أو شيفون بطبقات.</li><li><b>قطع اليوم:</b> كريب عملي سهل الغسيل.</li></ul><p>ومع أي قماش، تقدري تجيبي قماشك الخاص — تفاصيل في <a href="/store/custom-design">صفحة التصميم الخاص</a>، والخامات المتاحة لكل موديل مكتوبة في <a href="/store/">الكتالوج</a>.</p>' },
     ],
+    en: "Fabric decides the dress before the cut does: velvet and heavy crepe hold winter shapes, chiffon flows in summer heat, satin gives evening events their sheen. The guide matches each fabric to the right occasion and season.",
     faq: [
       { q: 'إيه أنسب قماش لفستان مناسبة شتوي؟', a: 'المخمل أو الكريب التقيل — بيوفّروا الدفء وبيثبتوا شكل القصّة بدون طبقات زيادة.' },
       { q: 'هل أقدر أحضر قماشي الخاص؟', a: 'نعم، تقدري تشاركي قماشك مع التصميم، ونتأكد معًا إنه مناسب للقصّة المطلوبة.' },
@@ -113,6 +116,7 @@ const POSTS = [
       { h: 'الخلاصة', html:
         '<p>لو مقاسك قريب من الموديل والوقت ضيّق — الجاهز كافي. ولو الموعد مريح والتفاصيل مهمة — التفصيل بيديكِ نتيجة أهدأ. تقدري تتصفحي <a href="/store/">الكتالوج</a> أو تبدأي من <a href="/store/custom-design">التصميم الخاص</a>.</p>' },
     ],
+    en: "Ready-made works when the fit is close and the date is near. Made-to-measure works when the details matter — your centimetres, your fabric, your colour — with production taking 5–14 working days from the deposit.",
     faq: [
       { q: 'هل الفستان الجاهز أرخص؟', a: 'مش شرط — السعر بيعتمد على الموديل والخامة، وكل قطعة في الكتالوج بسعرها المكتوب قبل التوصيل.' },
       { q: 'هل أقدر أعدّل فستان جاهز؟', a: 'ممكن تعديلات بسيطة، لكن القصّة الأساسية ثابتة — عشان كده التفصيل بيبدأ من الصفر لو عايزة تفاصيل مختلفة.' },
@@ -139,6 +143,7 @@ const POSTS = [
       { h: 'لو حصلت مشكلة', html:
         '<p>لو واجهتكِ مشكلة في القطعة بعد الاستلام، تواصلي معانا فورًا — تفاصيل <a href="/store/returns">سياسة الإصلاح والاسترجاع</a>. ولو عايزة تكملي العناية بنفسك وتختاري القطعة المناسبة للعناية السهلة، تصفحي <a href="/store/">كتالوج MAVI</a> — كل موديل مكتوب معاه خاماته المتاحة.</p>' },
     ],
+    en: "Read the care card first: hand-wash chiffon, satin and tulle in cold water, keep velvet to dry cleaning, and store dresses on wide hangers away from sunlight. Air the dress for a couple of hours instead of washing it after every wear.",
     faq: [
       { q: 'هل أغسل الفستان بعد كل لبس؟', a: 'مش لازم — تعليق ساعتين في مكان مفتوح كافي في أغلب الحالات، والغسيل المتكرر بيقلل عمر القماش.' },
       { q: 'أنهي غسيل لفساتين الساتان والشيفون؟', a: 'غسيل يدوي بمياه باردة أو تنظيف جاف، وتجنبي الغسيل الدوّار والمبيض.' },
@@ -165,6 +170,7 @@ const POSTS = [
       { h: 'ابدئي دلوقتي', html:
         '<p>تصفحي <a href="/store/">الكتالوج</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> لو معاكِ صورة في بالك.</p>' },
     ],
+    en: "Pick a style or send your design, save your measurements, and we confirm delivery for your governorate before anything is paid. Sewing starts after the deposit — InstaPay or a mobile wallet — and takes 5–14 working days.",
     faq: [
       { q: 'كم مدة التنفيذ بعد العربون؟', a: 'من ٥ إلى ١٤ يوم عمل حسب الموديل وتفاصيل الشغل اليدوي.' },
       { q: 'التوصيل لكل المحافظات؟', a: 'نعم، التوصيل لكل محافظات مصر، والتكلفة بتتأكد معاكِ قبل تأكيد الحجز.' },
@@ -189,6 +195,7 @@ const POSTS = [
       { h: 'الخطوة ٤: التنفيذ', html:
         '<p>بعد تأكيد العربون يبدأ التنفيذ من ٥ إلى ١٤ يوم عمل، وتوصلك القطعة لكل محافظات مصر. ولو أول تفصيل ليكِ، ابدئي بتصميم بسيط — والنتيجة المشبعة بتخليكِ تعملي اللي في بالك بعدين بثقة. وممكن كمان تتصفحي <a href="/store/">كتالوج MAVI</a> الأول — أحيانًا الموديل الموجود هو أسرع طريق لصورتك.</p>' },
     ],
+    en: "A picture from Pinterest or Instagram is all we need to start. Send up to ten photos with your colour and fabric choices, save your measurements, and we agree every detail and the price with you before the deposit.",
     faq: [
       { q: 'هل لازم الصورة تبقى فستان بالظبط؟', a: 'لا — الصورة مرجع للقصّة والتفاصيل، ونقدر نعدّل عناصرها عشان تناسب ذوقك ومقاسك.' },
       { q: 'كم صورة أقدر أرفع؟', a: 'حتى ١٠ صور للتصميم الواحد في صفحة التصميم الخاص.' },
@@ -215,6 +222,7 @@ const POSTS = [
       { h: 'ابدئي من هنا', html:
         '<p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديل شتوي، أو ابدئي <a href="/store/custom-design">تصميمك الخاص</a> بصورة في بالك.</p>' },
     ],
+    en: "For winter events, velvet comes first for warmth and structure, then heavy crepe, then layered satin for indoor evenings. Order early — the winter season is busy and production takes 5–14 working days.",
     faq: [
       { q: 'إيه أنسب قماش لمناسبة شتوي؟', a: 'المخمل أولاً للدفء والقوام، ثم الكريب التقيل، والساتان بطبقات للمسائيات.' },
       { q: 'هل أقدر أضيف طبقات تحتية للدفء؟', a: 'نعم — والقصّات A-Line والكم الطويل أكتر قصّات بتستحمل الطبقات بنعومة.' },
