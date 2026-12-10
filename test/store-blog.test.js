@@ -184,6 +184,27 @@ const server = app.listen(0, '127.0.0.1', async () => {
       } finally { server2.close(); }
     }
 
+    // --- returns page joins the brand design (owner 10.12 screenshot) ------
+    {
+      const retRes = await fetch(base + '/store/returns');
+      assert.equal(retRes.status, 200);
+      const retHtml = await retRes.text();
+      assert(retHtml.includes('/assets/fonts/noto-kufi-arabic.css'), 'returns page must load the brand font');
+      assert(retHtml.includes('aria-current="page"'), 'returns page must show the styled breadcrumb');
+      assert(retHtml.includes('policy-steps'), 'returns page must use the numbered-step layout');
+      for (const t of ['إبلاغنا بالمشكلة', 'لو المشكلة بسبب MAVI', 'لا نقدم استبدالًا'])
+        assert(retHtml.includes(t), 'policy text must stay verbatim: ' + t);
+      assert(retHtml.includes('policy-en') && retHtml.includes('Custom-made items are not exchanged'),
+        'the English policy block must stay, styled');
+      assert(retHtml.includes('/store/blog/care-after-delivery'), 'returns must link the care guide (real hub link)');
+      const retLd = JSON.parse(retHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+      const retTypes = retLd['@graph'].map((n) => n['@type']);
+      for (const t of ['MerchantReturnPolicy', 'FAQPage', 'BreadcrumbList'])
+        assert(retTypes.includes(t), 'returns JSON-LD must keep ' + t);
+      const pol = retLd['@graph'].find((n) => n['@type'] === 'MerchantReturnPolicy');
+      assert.equal(pol.merchantReturnDays, 14, 'return-window fact must stay untouched');
+    }
+
     // --- discovery: sitemap + robots + llms --------------------------------
     const sm = await (await fetch(base + '/sitemap.xml')).text();
     assert(sm.includes('/store/blog<'), 'sitemap must list the index');
