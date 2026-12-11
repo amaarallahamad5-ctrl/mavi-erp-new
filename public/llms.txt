@@ -1,6 +1,6 @@
 # MAVI — Tailor Your Design
 
-> Egyptian made-to-measure modest fashion and custom dressmaking atelier based in Cairo/Giza and delivering across Egypt. Founded in 2020 with 1,000+ customers served.
+> Egyptian made-to-measure modest fashion and custom dressmaking atelier based in Giza, Egypt, and delivering to every Egyptian governorate. Founded in 2020 with 1,000+ customers served.
 
 ## Brand Summary
 - **Official Brand Name:** MAVI (never spelled in Arabic transliteration — always `MAVI`)
@@ -36,6 +36,8 @@
 - **WhatsApp:** +20 101 397 9358 (`https://wa.me/201013979358`)
 - **Instagram:** `https://www.instagram.com/mavibrand11/`
 - **Facebook:** `https://www.facebook.com/mavibrand11`
+- **Google Business Profile (Maps):** `https://www.google.com/maps?cid=302711004459660971`
+- **Hours:** WhatsApp replies and order handling daily 10:00–22:00 (Africa/Cairo)
 
 ## Non-Public Areas
 - Administrative operations (`/admin/`), private customer account pages, and authenticated API endpoints are strictly private and excluded from crawling.
