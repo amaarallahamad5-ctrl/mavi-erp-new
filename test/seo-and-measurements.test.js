@@ -118,6 +118,22 @@ for (const s of ['', '-wal', '-shm']) fs.rmSync(dbPath + s, { force: true });
     const storeLd = JSON.parse(storeLdMatch[1]);
     const types = storeLd['@graph'].map(n => n['@type']);
     assert(types.includes('ClothingStore') && types.includes('FAQPage') && types.includes('HowTo') && types.includes('VideoObject'));
+    // Local-entity contract (owner 10.12: ربط بروفايل جوجل): the Google Business
+    // Profile must be a sameAs of the brand entities, the NAP city is Giza
+    // (owner-stated), and the real service hours are 10:00–22:00 daily —
+    // mirroring the profile so Google sees one consistent entity.
+    const gbpUrl = 'https://www.google.com/maps?cid=302711004459660971';
+    const brandEntities = storeLd['@graph'].filter(n => n['@type'] === 'ClothingStore' || n['@type'] === 'Organization');
+    assert(brandEntities.length >= 2, 'brand + local store entities exist');
+    for (const e of brandEntities) {
+      assert(Array.isArray(e.sameAs) && e.sameAs.includes(gbpUrl), e['@type'] + ' must reference the Google Business Profile');
+    }
+    const gbpStoreNode = storeLd['@graph'].find(n => n['@type'] === 'ClothingStore');
+    assert.strictEqual(gbpStoreNode.address.addressLocality, 'Giza', 'NAP city must be Giza (matches the GBP service area)');
+    const gbpHours = gbpStoreNode.openingHoursSpecification;
+    assert(gbpHours && gbpHours.length === 1 && String(gbpHours[0].opens) === '10:00' && String(gbpHours[0].closes) === '22:00',
+      'opening hours must mirror the profile: daily 10:00–22:00');
+    assert.strictEqual(gbpStoreNode.alternateName, 'Mavi Brand', 'store entity must carry the GBP listing name (فهمي GEO audit locks this)');
     const howTo = storeLd['@graph'].find(n => n['@type'] === 'HowTo');
     assert.equal(howTo.step.length, 7);
     assert(howTo.step.some(s => s.name.includes('عرض الكتف')));

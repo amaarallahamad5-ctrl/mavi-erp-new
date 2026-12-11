@@ -314,6 +314,8 @@ const server = app.listen(0, '127.0.0.1', async () => {
 
     const llms = fs.readFileSync(path.join(ROOT, 'public', 'llms.txt'), 'utf8');
     assert(llms.includes('/store/blog'), 'llms.txt must expose the journal');
+    assert(llms.includes('www.google.com/maps?cid=302711004459660971'), 'llms.txt must expose the Google Business Profile (GEO linking)');
+    assert(llms.includes('Giza') && llms.includes('10:00–22:00'), 'llms.txt NAP + hours must match the profile');
 
     const llmsFull = await (await fetch(base + '/llms-full.txt')).text();
     assert(llmsFull.includes('/store/blog'), 'llms-full.txt must expose the journal');
