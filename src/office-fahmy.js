@@ -1500,7 +1500,15 @@ async function geoAudit() {
     storeLd = /application\/ld\+json/.test(store.text) && /ClothingStore/.test(store.text);
     storeOg = /property="og:image"/.test(store.text);
     checks.push({ id: 'store_ld', ok: storeLd && storeOg, weight: 20, label_ar: 'بيانات منظمة (JSON-LD) وصور مشاركة (OG) على واجهة المتجر', fix_ar: 'ضيفي Schema وOG tags لصفحة المتجر' });
-  } catch { checks.push({ id: 'store_ld', ok: false, weight: 20, label_ar: 'بيانات منظمة وصور مشاركة على واجهة المتجر', fix_ar: 'صفحة المتجر مش متاحة' }); }
+    /* GBP (owner request 11.12): the "Mavi Brand" Google Business Profile must
+       be linked from the storefront entities — that entity merge is what makes
+       the Maps listing and this site one business for Google + AI engines. */
+    const gbpOk = /google\.com\/maps\?cid=\d+/.test(store.text) && /"alternateName"\s*:\s*"Mavi Brand"/.test(store.text);
+    checks.push({ id: 'gbp', ok: gbpOk, weight: 10, label_ar: 'الملف التجاري Mavi Brand على خرائط جوجل مربوط بالموقع في البيانات المنظمة', fix_ar: gbpOk ? '' : 'اربطي رابط الملف التجاري (maps cid) في sameAs بتاع Organization داخل JSON-LD' });
+  } catch {
+    checks.push({ id: 'store_ld', ok: false, weight: 20, label_ar: 'بيانات منظمة وصور مشاركة على واجهة المتجر', fix_ar: 'صفحة المتجر مش متاحة' });
+    checks.push({ id: 'gbp', ok: false, weight: 10, label_ar: 'الملف التجاري Mavi Brand على خرائط جوجل مربوط بالموقع', fix_ar: 'صفحة المتجر مش متاحة' });
+  }
   try {
     const styles = all(`SELECT id FROM styles WHERE active = 1 AND type = 'made' ORDER BY id LIMIT 1`);
     if (!styles.length) {
@@ -1566,6 +1574,7 @@ function bestPosting() {
   if (slow.length && top.length && slow[0] !== top[0]) advice.push(`أهدى يوم: ${slow[0]} — وقت مثالي لمحتوى العناية وخلف الكواليس من غير ما تنافسي عروض تانية.`);
   if (ch[0]) advice.push(`أنشط قناة طلبات: ${ch[0].name} (${ch[0].orders} طلب) — ثبّتي النشر الأساسي عليها، وكل قناة تانية محتوى أخف.`);
   if (ch[1]) advice.push(`تاني قناة: ${ch[1].name} (${ch[1].orders} طلب) — انقلي منها أقوى العروض مع تكرار أقل.`);
+  advice.push('الملف التجاري على خرائط جوجل (Mavi Brand): انشري فيه بوست أسبوعي بموديل جديد أو عرض ورابط المجلة — ده بيرفع ظهورك في البحث المحلي وخرائط جوجل، ومجاني 100%.');
   return { days, channels: ch, advice, computed_at: Date.now() };
 }
 

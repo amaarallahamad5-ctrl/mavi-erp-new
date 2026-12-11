@@ -111,6 +111,9 @@ test('GEO + posting skills: sitemap/product pages live, schema valid, owner-only
     assert.strictEqual(sitemapCheck.ok, true, 'the sitemap check passes now');
     const productCheck = audit.checks.find(c => c.id === 'product');
     assert.strictEqual(productCheck.ok, true, 'the product-schema check passes now');
+    const gbpCheck = audit.checks.find(c => c.id === 'gbp');
+    assert.ok(gbpCheck, 'the Google Business Profile check is part of the GEO audit');
+    assert.strictEqual(gbpCheck.ok, true, 'the Mavi Brand GBP is linked from the storefront JSON-LD');
 
     // 5) best-time-to-post skill: real weekday/channel rhythm, owner-only
     const postStaff = await fetch(`${BASE}/api/admin/office/fahmy/skill/posting`, { headers: { 'X-Mavi-Token': staffT } });
@@ -121,6 +124,7 @@ test('GEO + posting skills: sitemap/product pages live, schema valid, owner-only
     assert.strictEqual(posting.days.length, 7, 'all seven weekdays covered');
     assert.ok(posting.channels.length >= 1, 'real channel rhythm');
     assert.ok(posting.advice.length >= 1 && posting.advice.some(x => x.includes('انشري')), 'plain-Arabic posting advice');
+    assert.ok(posting.advice.some(x => x.includes('خرائط جوجل')), 'the Google Business Profile is part of the publishing rhythm');
 
     // 6) GEO WATCHER: فهمي watches automatically and PUSHES problems + fix plan
     const api2 = (method, p2, token) => fetch(`${BASE}/api/admin/office${p2}`, {
