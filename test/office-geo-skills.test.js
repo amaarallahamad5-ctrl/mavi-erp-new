@@ -94,6 +94,10 @@ test('GEO + posting skills: sitemap/product pages live, schema valid, owner-only
     const typeSet = storeGraph.map(d => d['@type']);
     assert.ok(typeSet.includes('FAQPage'), 'FAQ schema survives (AI engines love Q&A)');
     assert.ok(typeSet.includes('Organization') && typeSet.includes('WebSite'), 'brand + site entities survive the injection');
+    const orgEntity = storeGraph.find(d => d['@type'] === 'Organization');
+    assert.ok((orgEntity.sameAs || []).some(u => u.includes('google.com/maps?cid=')), 'the Google Business Profile ("Mavi Brand") is linked from the Organization entity');
+    assert.strictEqual(orgEntity.alternateName, 'Mavi Brand', 'the Maps listing name rides along as alternateName');
+    assert.ok(storeEntity.sameAs.some(u => u.includes('google.com/maps?cid=')), 'the store entity links the GBP too');
 
     // 4) فهمي's GEO audit: owner-only, honest score
     const geoStaff = await fetch(`${BASE}/api/admin/office/fahmy/skill/geo`, { headers: { 'X-Mavi-Token': staffT } });

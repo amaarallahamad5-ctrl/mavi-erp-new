@@ -107,6 +107,20 @@ module.exports = function ({get, all}) {
      org.contactPoint = { '@type': 'ContactPoint', contactType: 'customer service', telephone: '+201013979358',
        areaServed: 'EG', availableLanguage: ['ar', 'en'], url: 'https://wa.me/201013979358' };
      org.knowsLanguage = ['ar', 'en'];
+     /* The Google Business Profile ("Mavi Brand") is the storefront's local
+        entity: linking it from both entities is what tells Google the Maps
+        listing and this site are the same business (cid link is stable). */
+     const gbp = 'https://www.google.com/maps?cid=8232471023322021023';
+     org.alternateName = 'Mavi Brand';
+     if (!Array.isArray(org.sameAs)) org.sameAs = [];
+     if (!org.sameAs.includes(gbp)) org.sameAs.push(gbp);
+   }
+
+   const storeEntity = graph.find((n) => n && n['@type'] === 'ClothingStore');
+   if (storeEntity) {
+     const gbp = 'https://www.google.com/maps?cid=8232471023322021023';
+     if (!Array.isArray(storeEntity.sameAs)) storeEntity.sameAs = [];
+     if (!storeEntity.sameAs.includes(gbp)) storeEntity.sameAs.push(gbp);
    }
 
    /* These are brand-level reviews (one per customer), so they are attached to
