@@ -362,7 +362,7 @@ module.exports = function ({get, all}) {
     const enImg=(p.slug==='measurements-at-home')?origin+'/brand/measurements-poster.webp':((p.slug==='winter-occasion-dresses'&&winterPhoto)?origin+winterPhoto.url:defaultOg);
     return {loc:blogUrl(p.slug),lastmod:p.date,changefreq:'monthly',priority:'0.7',img,title:p.title+' — MAVI',
       alts:[['ar-EG',blogUrl(p.slug)],['en',origin+'/en/store/blog/'+p.slug],['x-default',blogUrl(p.slug)]],
-      altEntry:{loc:origin+'/en/store/blog/'+p.slug,lastmod:p.date,img:enImg,title:p.enFull.title+' — MAVI',alts:[['ar-EG',blogUrl(p.slug)],['en',origin+'/en/store/blog/'+p.slug],['x-default',blogUrl(p.slug)]]}};
+      altEntry:{loc:origin+'/en/store/blog/'+p.slug,lastmod:p.date,changefreq:'monthly',priority:'0.7',img:enImg,title:p.enFull.title+' — MAVI',alts:[['ar-EG',blogUrl(p.slug)],['en',origin+'/en/store/blog/'+p.slug],['x-default',blogUrl(p.slug)]]}};
    });
    const productUrls=rows.map(s=>{const lastmodDate=String(s.created_at||'').slice(0,10)||null;
     const photoId=primaryPhoto.get(s.id);
@@ -378,7 +378,7 @@ module.exports = function ({get, all}) {
    const xmlEntries=flat.map(u=>{
     const imgBlock=u.img?`\n    <image:image><image:loc>${esc(u.img)}</image:loc>${u.title?`<image:title>${esc(u.title)}</image:title>`:''}</image:image>`:'';
     const altBlock=u.alts?blogAlt(u.alts):'';
-    return `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod||today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>${altBlock}${imgBlock}\n  </url>`;
+    return `  <url>\n    <loc>${esc(u.loc)}</loc>\n    <lastmod>${u.lastmod||today}</lastmod>\n    <changefreq>${u.changefreq||'weekly'}</changefreq>\n    <priority>${u.priority||'0.7'}</priority>${altBlock}${imgBlock}\n  </url>`;
    }).join('\n');
    return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"\n        xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'+xmlEntries+'\n</urlset>';
   });

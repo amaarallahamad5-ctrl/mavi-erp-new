@@ -232,6 +232,12 @@ const server = app.listen(0, '127.0.0.1', async () => {
     const sm = await (await fetch(base + '/sitemap.xml')).text();
     assert(sm.includes('/store/blog<'), 'sitemap must list the index');
     for (const p of POSTS) assert(sm.includes('/store/blog/' + p.slug + '<'), 'sitemap missing ' + p.slug);
+    // GSC rejects the sitemap with "قيمة علامة غير صالحة" when any tag renders
+    // as the string "undefined" (the EN altEntry once shipped without
+    // changefreq/priority -> 16 invalid tags) — every entry must be well-formed.
+    assert(!sm.includes('undefined'), 'sitemap must never emit "undefined" as a tag value');
+    assert.equal((sm.match(/<changefreq>/g) || []).length, (sm.match(/<loc>/g) || []).length, 'every sitemap entry needs a changefreq');
+    assert.equal((sm.match(/<priority>/g) || []).length, (sm.match(/<loc>/g) || []).length, 'every sitemap entry needs a priority');
 
     // --- language pills (owner 10.12: التحويل لازم يكمّل إنجليزي) -----------
     assert(idxHtml.includes('lang-pill" href="/en/store/blog"'), 'AR index must offer the EN journal pill');
