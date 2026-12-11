@@ -421,6 +421,7 @@ async function boot(){
   else if(searchParams.get('design')==='1') btCustom();
   else if(searchParams.get('view')==='mine' && ME) go('mine');
   window.maviAppReady=true;document.dispatchEvent(new Event('mavi-app-ready'));
+  try{sessionStorage.removeItem('mavi_boot_retry');}catch(_){}
 }
 
 /* ---------- nav ---------- */
@@ -934,6 +935,29 @@ boot();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('/sw.js').catch(()=>{});
   }
+</script>
+<script>
+/* Self-heal: if the interactive shell never starts — the exact symptom of a
+   stale cached shell paired with a broken script, where the SEO fallback
+   list stays on screen forever — reload ONCE per session; the revalidation
+   picks up the fresh content-hashed assets (src/asset-version.js). A page
+   whose boot() started replaces the fallback list with the skeleton
+   immediately, so a slow network never triggers this. */
+(function(){
+  try{
+    if(window.maviAppReady) return;
+    setTimeout(function(){
+      try{
+        if(window.maviAppReady) return;
+        var v=document.getElementById('view');
+        if(!v||!v.querySelector('ul[style]')) return;
+        if(sessionStorage.getItem('mavi_boot_retry')) return;
+        sessionStorage.setItem('mavi_boot_retry','1');
+        location.reload();
+      }catch(_){}
+    },4000);
+  }catch(_){}
+})();
 </script>
 <script src="/store/analytics-consent.js" defer></script>
 <script src="/web-alerts.js" defer></script>

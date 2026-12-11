@@ -1228,7 +1228,7 @@ if (IS_SANDBOX_PREVIEW && process.env.MAVI_PREVIEW_AUTO_ADMIN === '1') {
           <a href="/admin/?view=office&preview_demo=staff" style="background:#ffffff22;color:#fff;text-decoration:none;padding:7px 11px;border-radius:8px;font-weight:700">👩‍💼 دخول كموظفة</a>
         </span>
       </div>`;
-      return res.type('html').send(rawHtml.replace(/(<body[^>]*>)/i, '$1' + previewBar));
+      return res.type('html').send(require('./asset-version').stampAssetVersions(rawHtml.replace(/(<body[^>]*>)/i, '$1' + previewBar)));
     }
     next();
   });
@@ -1284,6 +1284,12 @@ app.get('/sw.js', (_req, res) => {
   res.type('application/javascript').send(`
     const CACHE = 'mavi-v2';
     self.addEventListener('install', e => { self.skipWaiting(); });
+    /* Purge every leftover Cache Storage entry on activate (anything that is
+       not mavi-v2): an earlier service-worker version used to cache pages and
+       the fetch fallback below searches ALL caches — a stale entry could hand
+       a browser a stale shell paired with current scripts (the
+       broken-storefront report of 11.12). This worker itself never writes
+       caches, so after the purge nothing stale can ever be served again. */
     self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== 'mavi-v2').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
     self.addEventListener('push', e => {
       let realm='store',lang='ar',eventId=null; try { const data=e.data ? e.data.json() : {}; if(data.realm==='admin')realm='admin'; if(data.lang==='en')lang='en'; if(Number.isSafeInteger(data.event_id)&&data.event_id>0)eventId=data.event_id; } catch(_) {}
@@ -1382,7 +1388,8 @@ app.get('/', (req, res) => {
 
 app.get('/store/', (_req, res) => {
   const storeHtmlPath = path.join(__dirname, '..', 'public', 'store', 'index.html');
-  if (!IS_SANDBOX_PREVIEW) return res.sendFile(storeHtmlPath);
+  const stamp = require('./asset-version').stampAssetVersions;
+  if (!IS_SANDBOX_PREVIEW) return res.type('html').send(stamp(require('fs').readFileSync(storeHtmlPath, 'utf8')));
   res.set('Cache-Control', 'no-store');
   const rawHtml = require('fs').readFileSync(storeHtmlPath, 'utf8');
   const previewBar = `<div dir="rtl" style="position:sticky;top:0;z-index:99999;background:#102244;color:#fff;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-family:Tahoma,sans-serif;font-size:13px;border-bottom:2px solid #d6b580;box-shadow:0 4px 14px rgba(0,0,0,.22)">
@@ -1392,15 +1399,21 @@ app.get('/store/', (_req, res) => {
       <a href="/admin/?view=office&preview_demo=staff" style="background:#ffffff22;color:#fff;text-decoration:none;padding:7px 11px;border-radius:8px;font-weight:700">👩‍💼 دخول كموظفة</a>
     </span>
   </div>`;
-  res.type('html').send(rawHtml.replace(/(<body[^>]*>)/i, '$1' + previewBar));
+  res.type('html').send(stamp(rawHtml.replace(/(<body[^>]*>)/i, '$1' + previewBar)));
 });
 /* the page route must never be handled by the static mount above */
 app.get('/admin/', (_req, res) => {
   const adminHtmlPath = path.join(__dirname, '..', 'public', 'admin', 'index.html');
-  if (!IS_SANDBOX_PREVIEW) return res.sendFile(adminHtmlPath);
+  /* Content-hashed asset versions on the way out (src/asset-version.js): the
+     disk tags are hand-maintained and drift behind edited files, which is how
+     a browser ends up pairing fresh html with a stale cached script. sendFile
+     cannot transform, so the (no-store) shell is read + stamped instead —
+     admin loads are rare and the file is ~110KB. */
+  const stamp = require('./asset-version').stampAssetVersions;
+  if (!IS_SANDBOX_PREVIEW) return res.type('html').send(stamp(require('fs').readFileSync(adminHtmlPath, 'utf8')));
   res.set('Cache-Control', 'no-store, max-age=0');
   const raw = require('fs').readFileSync(adminHtmlPath, 'utf8');
-  res.type('html').send(raw.replace('<head>', '<head><script>' + SANDBOX_PREVIEW_FLAG_SCRIPT + '</script>'));
+  res.type('html').send(stamp(raw.replace('<head>', '<head><script>' + SANDBOX_PREVIEW_FLAG_SCRIPT + '</script>')));
 });
 app.get('/admin', (_req, res) => res.redirect('/admin/'));
 
