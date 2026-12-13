@@ -159,7 +159,8 @@ module.exports = function ({get, all}) {
    if (modified) pageNode.dateModified = modified;
    graph.push(pageNode);
 
-   return html.replace(head[0], '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, '\\u003c') + '</script>');
+   /* Replacement MUST be a function: a string replacement interprets `$$` as a literal `$`, which silently rewrote priceRange:"$$" to "$". */
+   return html.replace(head[0], () => '<script type="application/ld+json">' + JSON.stringify(ld).replace(/</g, '\\u003c') + '</script>');
  }
  /* staging-guard forces no-store on every response; never override that. */
  const truncateWords=(s,max)=>{const t=String(s==null?'':s);if(t.length<=max)return t;const cut=t.slice(0,max);const sp=cut.lastIndexOf(' ');return (sp>20?cut.slice(0,sp):cut).trim()+'…';};
