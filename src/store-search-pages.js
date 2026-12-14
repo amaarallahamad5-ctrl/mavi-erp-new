@@ -717,6 +717,20 @@ module.exports = function ({get, all}) {
    } catch (_) { return []; }
  };
  const blogWinterPhotos = () => blogWinterStyles().map((w) => ({ styleId: w.styleId, url: w.url }));
+  /* The two-piece set models featured in the winter-sets guide — fixed ids
+     from the live catalogue; empty in fixtures, so the guide falls back. */
+  const blogSetStyles = () => {
+    try {
+      const rows = all(`SELECT s.id,s.name,s.price,s.sale_price FROM styles s WHERE s.active=1 AND s.type='made' AND s.id IN ('DRESS10','DRESS11','DRESS21','DRESS25','DRESS5') ORDER BY s.id`) || [];
+      if (!rows.length) return [];
+      const photos = all('SELECT style_id,id FROM style_images ORDER BY is_primary DESC,id') || [];
+      const primary = new Map();
+      for (const ph of photos) if (!primary.has(ph.style_id)) primary.set(ph.style_id, ph.id);
+      const out = [];
+      for (const s of rows) { const pid = primary.get(s.id); if (pid) out.push({ styleId: s.id, name: String(s.name || ''), price: Number(s.sale_price ?? s.price), url: '/api/catalogue/images/' + Number(pid) }); }
+      return out;
+    } catch (_) { return []; }
+  };
  const BLOG_FIGURES = {
    'made-to-measure-guide': () => `<figure class="blog-figure"><figcaption>ملخص بصري — من الفكرة للاستلام في ٤ خطوات</figcaption><ol class="fig-steps"><li><b>اختاري التصميم</b><span>موديل من الكتالوج أو صورة تصميمك من صفحة التصميم الخاص</span></li><li><b>سجّلي مقاساتك</b><span>بالسنتيمتر مرة واحدة في حسابك — الصدر والوسط والهيب والطول</span></li><li><b>المراجعة والعربون</b><span>بنأكد التفاصيل وتكلفة التوصيل قبل أي دفع</span></li><li><b>التنفيذ والاستلام</b><span>٥–١٤ يوم عمل وتوصيل لباب البيت في أي محافظة</span></li></ol></figure>`,
    'measurements-at-home': () => `<figure class="blog-figure blog-figure-video"><figcaption>فيديو MAVI الإرشادي — دليل أخذ المقاسات بالمازورة في دقيقتين (٧ مقاسات أساسية)</figcaption><div class="fig-video"><video controls playsinline preload="none" poster="/brand/measurements-poster.webp"><source src="/brand/measurements-guide.mp4" type="video/mp4"></video></div></figure>`,
@@ -730,6 +744,11 @@ module.exports = function ({get, all}) {
      if (w.length) return `<figure class="blog-figure blog-figure-strip"><figcaption><span>موديلات MAVI بخامات الشتاء (${w.length} موديل) — بتتحدّث تلقائيًا مع كل إضافة للكتالوج</span><span class="fig-nav"><button type="button" onclick="var s=document.getElementById('figstrip');s.scrollBy({left:-300,behavior:'smooth'})" aria-label="الصور اللي بعد كده">‹</button><button type="button" onclick="var s=document.getElementById('figstrip');s.scrollBy({left:300,behavior:'smooth'})" aria-label="الصور اللي فاتت">›</button></span></figcaption><div class="fig-strip" id="figstrip">${w.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img loading="lazy" decoding="async" src="${p.url}" alt="${esc(p.name)} من MAVI — تفصيل على المقاس"><span><b>${esc(p.name)}</b><i>${esc(p.price.toLocaleString('en-US'))} جنيه</i></span></a>`).join('')}</div></figure>`;
      return `<figure class="blog-figure"><figcaption>ملخص بصري — خامات الشتاء بالترتيب</figcaption><div class="fig-grid"><div class="fig-chip">${figIcon(IC_HANGER)}<b>مخمل — أول اختيار</b><span>دفء وقوام وثبات بيخلي القصّة الواسعة تبان مرتبة</span></div><div class="fig-chip">${figIcon(IC_TAG)}<b>كريب تقيل — عملي</b><span>سهل العناية وبيثبت شكله</span></div><div class="fig-chip">${figIcon(IC_CAMERA)}<b>ساتان بطبقات — للمسائيات</b><span>لو المكان مدفّأ — لمعة ودفء مع بعض</span></div></div></figure>`;
    },
+    'winter-two-piece-sets': () => {
+      const s = blogSetStyles();
+      if (s.length) return `<figure class="blog-figure blog-figure-strip"><figcaption><span>موديلات القطعتين في كتالوج MAVI (${s.length} موديل) — بتتحدّث تلقائيًا مع كل إضافة للكتالوج</span><span class="fig-nav"><button type="button" onclick="var s=document.getElementById('figstrip-sets');s.scrollBy({left:-300,behavior:'smooth'})" aria-label="الصور اللي بعد كده">‹</button><button type="button" onclick="var s=document.getElementById('figstrip-sets');s.scrollBy({left:300,behavior:'smooth'})" aria-label="الصور اللي فاتت">›</button></span></figcaption><div class="fig-strip" id="figstrip-sets">${s.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img loading="lazy" decoding="async" src="${p.url}" alt="${esc(p.name)} من MAVI — تفصيل على المقاس"><span><b>${esc(p.name)}</b><i>${esc(p.price.toLocaleString('en-US'))} جنيه</i></span></a>`).join('')}</div></figure>`;
+      return `<figure class="blog-figure"><figcaption>ملخص بصري — القطعتين في MAVI</figcaption><div class="fig-grid"><div class="fig-chip"><b>جيبة وبلوزة</b><span>Warm set من 850 جنيهًا — ريب تريكوه مستورد</span></div><div class="fig-chip"><b>دريس وبلوزة</b><span>Warm set بـ1,300 جنيه — هافان وكحلي وأسود</span></div><div class="fig-chip"><b>قطيفة مضلع قطن</b><span>سوت لين وسوت بيسان — من 1,025 جنيه</span></div><div class="fig-chip"><b>مقاساتك بالسنتيمتر</b><span>تفصيل على مقاسك وتوصيل لكل المحافظات</span></div></div></figure>`;
+    },
  };
  /* English figure variants — same honesty contract: restatements of the
     article's own facts, EN captions. The winter strip keeps real catalogue
@@ -748,6 +767,11 @@ module.exports = function ({get, all}) {
      if (w.length) return `<figure class="blog-figure blog-figure-strip"><figcaption><span>MAVI styles in winter fabrics (${w.length} styles) — updated automatically as the catalogue grows</span><span class="fig-nav"><button type="button" onclick="var s=document.getElementById('figstrip-en');s.scrollBy({left:-300,behavior:'smooth'})" aria-label="Scroll forward">‹</button><button type="button" onclick="var s=document.getElementById('figstrip-en');s.scrollBy({left:300,behavior:'smooth'})" aria-label="Scroll back">›</button></span></figcaption><div class="fig-strip" id="figstrip-en">${w.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img loading="lazy" decoding="async" src="${p.url}" alt="${esc(p.name)} by MAVI — made to measure"><span><b>${esc(p.name)}</b><i>${esc(p.price.toLocaleString('en-US'))} EGP</i></span></a>`).join('')}</div></figure>`;
      return `<figure class="blog-figure"><figcaption>Visual summary — winter fabrics in order</figcaption><div class="fig-grid"><div class="fig-chip">${figIconEn(IC_HANGER)}<b>Velvet — first choice</b><span>Warmth, body and stability for wide cuts</span></div><div class="fig-chip">${figIconEn(IC_TAG)}<b>Heavy crepe — practical</b><span>Easy to care for, holds its shape</span></div><div class="fig-chip">${figIconEn(IC_CAMERA)}<b>Layered satin — evenings</b><span>For heated venues — sheen and warmth together</span></div></div></figure>`;
    },
+    'winter-two-piece-sets': () => {
+      const s = blogSetStyles();
+      if (s.length) return `<figure class="blog-figure blog-figure-strip"><figcaption><span>MAVI catalogue sets (${s.length} styles) — updated automatically as the catalogue grows</span><span class="fig-nav"><button type="button" onclick="var s=document.getElementById('figstrip-sets-en');s.scrollBy({left:-300,behavior:'smooth'})" aria-label="Scroll forward">‹</button><button type="button" onclick="var s=document.getElementById('figstrip-sets-en');s.scrollBy({left:300,behavior:'smooth'})" aria-label="Scroll back">›</button></span></figcaption><div class="fig-strip" id="figstrip-sets-en">${s.map((p) => `<a class="fig-photo" href="${productPath(p.styleId)}"><img loading="lazy" decoding="async" src="${p.url}" alt="${esc(p.name)} by MAVI — made to measure"><span><b>${esc(p.name)}</b><i>${esc(p.price.toLocaleString('en-US'))} EGP</i></span></a>`).join('')}</div></figure>`;
+      return `<figure class="blog-figure"><figcaption>Visual summary — the sets at MAVI</figcaption><div class="fig-grid"><div class="fig-chip"><b>Skirt and blouse</b><span>Warm set from 850 EGP — imported rib tricot</span></div><div class="fig-chip"><b>Dress and blouse</b><span>Warm set at 1,300 EGP — fog, navy and black</span></div><div class="fig-chip"><b>Cotton rib velvet</b><span>Leen and Besant sets — from 1,025 EGP</span></div><div class="fig-chip"><b>Your measurements</b><span>Cut to your size, delivered across Egypt</span></div></div></figure>`;
+    },
  };
 
  r.get('/store/blog', (req, res, next) => {
@@ -793,6 +817,7 @@ module.exports = function ({get, all}) {
        const postImages = [];
        if (post.slug === 'measurements-at-home') postImages.push(origin + '/brand/measurements-poster.webp');
        if (post.slug === 'winter-occasion-dresses') { for (const w of blogWinterPhotos()) postImages.push(origin + w.url); }
+       if (post.slug === 'winter-two-piece-sets') { for (const st of blogSetStyles()) postImages.push(origin + st.url); }
        const graph = [
          { '@type': 'BlogPosting', '@id': url + '#post', mainEntityOfPage: url, headline: post.title, description: post.description, datePublished: post.date, dateModified: post.date, inLanguage: 'ar', articleSection: post.category, image: [defaultOg, ...postImages], author: { '@type': 'Organization', name: 'MAVI', url: origin + '/store/' }, publisher: { '@id': origin + '/store/#store' } },
          { '@type': 'WebPage', '@id': url + '#webpage', url, name: post.title, description: post.description, inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' }, breadcrumb: { '@id': url + '#breadcrumb' } },
@@ -866,6 +891,7 @@ module.exports = function ({get, all}) {
        const postImages = [];
        if (post.slug === 'measurements-at-home') postImages.push(origin + '/brand/measurements-poster.webp');
        if (post.slug === 'winter-occasion-dresses') { for (const w of blogWinterPhotos()) postImages.push(origin + w.url); }
+       if (post.slug === 'winter-two-piece-sets') { for (const st of blogSetStyles()) postImages.push(origin + st.url); }
        if (postImages.length) graph[0].image = [defaultOg, ...postImages];
        if (en.faq && en.faq.length) graph.push({ '@type': 'FAQPage', '@id': url + '#faq', mainEntity: en.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
        if (post.slug === 'measurements-at-home') graph.push({ '@type': 'VideoObject', '@id': url + '#video', name: 'دليل أخذ المقاسات الصحيحة لتفصيل الفساتين من MAVI', description: 'شرح مصور باللهجة المصرية لطريقة أخذ 7 مقاسات بالمازورة لتفصيل الفساتين في MAVI خلال دقيقتين.', thumbnailUrl: origin + '/brand/measurements-poster.webp', contentUrl: origin + '/brand/measurements-guide.mp4', uploadDate: '2026-11-02T00:00:00+02:00', duration: 'PT2M26S', inLanguage: 'ar' });
