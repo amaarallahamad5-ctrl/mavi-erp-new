@@ -253,11 +253,22 @@ function createAdminBrowserSession(base, adminHtml) {
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    // Keep the child's pipes drained (an unread 64 KiB pipe buffer BLOCKS the
+    // server mid-boot) and retain its output so a failed boot says why.
+    let serverLog = '';
+    server.stdout.on('data', d => { serverLog += d; });
+    server.stderr.on('data', d => { serverLog += d; });
 
+    let healthy = false;
     for (let i = 0; i < 60; i++) {
-      try { const r = await fetch(base + '/healthz'); if (r.ok) break; } catch (_) {}
+      try { const r = await fetch(base + '/healthz'); if (r.ok) { healthy = true; break; } } catch (_) {}
+      if (server.exitCode !== null) break;
       await new Promise(r => setTimeout(r, 100));
     }
+    assert.ok(
+      healthy,
+      `test server never became healthy (exit=${server.exitCode}) on ${base}\n--- server output ---\n${serverLog}`
+    );
 
     // Create a customer + online order so we have deterministic operational & deposit cases as well
     const regRes = await fetch(base + '/api/store/auth/register', {
@@ -385,12 +396,23 @@ function createAdminBrowserSession(base, adminHtml) {
     });
     assert.strictEqual(editGetRes.status, 200);
     const editState = await editGetRes.json();
+    // DATE-BOMB GUARD: the order's promise_date is COMPUTED as today + lead_days
+    // (DR-04 lead_days = 10), so a hardcoded target date eventually collides
+    // with it — on 2026-12-24 the "mutation" became a no-op, approve succeeded,
+    // and the stale guard never fired. Always mutate to a date that cannot equal
+    // the computed promise (60 days out vs. the 10-day lead).
+    const staleNewPromiseDate = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+    assert.notStrictEqual(
+      staleNewPromiseDate,
+      editState.order.promise_date,
+      'stale mutation date must differ from the computed promise_date'
+    );
     const editPatchRes = await fetch(`${base}/api/admin/orders/${encodeURIComponent(targetOrderCode)}/edit`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Origin: base, Cookie: ownerBrowser.getCookie() },
       body: JSON.stringify({
         revision: editState.revision,
-        order: { ...editState.order, promise_date: '2026-12-24' },
+        order: { ...editState.order, promise_date: staleNewPromiseDate },
         items: editState.order.items,
       }),
     });
@@ -409,7 +431,7 @@ function createAdminBrowserSession(base, adminHtml) {
     // Manual refresh prepares updated draft in 'review' state (NOT auto-approved!)
     await ownerBrowser.evalAsync(`officeRefreshStaleJob(${JSON.stringify(staleTestJobId)})`);
     const refreshedHtml = ownerBrowser.getRootHtml();
-    assert.ok(refreshedHtml.includes('2026-12-24'), 'Refreshed draft must reflect updated promise_date');
+    assert.ok(refreshedHtml.includes(staleNewPromiseDate), 'Refreshed draft must reflect updated promise_date');
     assert.ok(refreshedHtml.includes(`data-approve-job="${staleTestJobId}"`), 'Refreshed draft must remain in review awaiting human decision');
 
     // Now owner explicitly approves the refreshed draft -> succeeds cleanly!
