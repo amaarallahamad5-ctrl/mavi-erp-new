@@ -395,6 +395,19 @@ const server = app.listen(0, '127.0.0.1', async () => {
     }
     assert(rssArtAr.includes('تم النسخ') && rssArtAr.includes('انسخي الرابط يدويًا'), 'AR copy labels missing');
     assert(rssArtEn.includes('Copied') && rssArtEn.includes('Copy the link manually'), 'EN copy labels missing');
+    // Open Graph article meta — scrapers (Facebook/LinkedIn/Pinterest) read
+    // article:* off og:type=article pages; dates + section must ship on both
+    // languages, and the journal index (og:type=website) must NOT carry them.
+    for (const h of [rssArtAr, rssArtEn]) {
+      assert(h.includes('property="og:type" content="article"'), 'article page must declare og:type=article');
+      assert(h.includes('property="og:image"'), 'article page must ship og:image');
+      assert(h.includes('property="article:published_time" content="20'), 'article:published_time missing');
+      assert(h.includes('property="article:modified_time" content="20'), 'article:modified_time missing');
+      assert(/property="article:section" content="[^"]+"/.test(h), 'article:section missing');
+    }
+    const idxOgType = (rssIdxAr.match(/property="og:type" content="([^"]+)"/) || [])[1];
+    assert.equal(idxOgType, 'website', 'journal index stays og:type=website');
+    assert(!rssIdxAr.includes('article:published_time'), 'journal index must not carry article dates');
 
     console.log('PASS: journal index + ' + POSTS.length + ' articles + JSON-LD + sitemap/robots/llms discovery + RSS + share bar + honesty locks');
   } catch (e) {
