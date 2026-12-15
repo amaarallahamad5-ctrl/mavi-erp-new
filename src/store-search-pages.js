@@ -284,6 +284,7 @@ module.exports = function ({get, all}) {
    out.push('- Custom design service: '+origin+'/store/custom-design');
    out.push('- Repairs, alterations & refunds: '+origin+'/store/returns');
    out.push('- Journal (tailoring, fabric & care guides): '+origin+'/store/blog');
+   out.push('- Journal RSS feed: '+origin+'/store/blog/rss.xml');
    out.push('- XML sitemap: '+origin+'/sitemap.xml');
    out.push('- This page: '+origin+'/llms-full.txt');
    out.push('');
@@ -519,7 +520,7 @@ module.exports = function ({get, all}) {
  /* Brand type: Noto Kufi Arabic, self-hosted like the storefront (same
     ?v=nka1 css, same unicode-range subsets, same-origin so the CSP's
     font-src fallback to default-src 'self' keeps working). */
- const blogHead = `<link rel="preload" href="/assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1">`;
+ const blogHead = `<link rel="preload" href="/assets/fonts/noto-kufi-arabic-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1"><link rel="alternate" type="application/rss+xml" title="MAVI Journal — RSS" href="/store/blog/rss.xml">`;
  /* Shared brand shell for the journal AND the product pages (owner 10.12:
     «اكتشفي لكل فستان» must match the design too). Emitted in <body> after
     the shared <head> style, so equal-specificity rules win the cascade
@@ -673,6 +674,14 @@ module.exports = function ({get, all}) {
  .related-card span{color:#8a6a45;font-weight:700;font-size:14px}
  @media(max-width:900px){.related-grid{grid-template-columns:repeat(2,1fr)}}
  @media(max-width:640px){.related-grid{grid-template-columns:1fr}.crumb{margin-top:14px}main{padding-top:20px}.gallery-extra.one img{height:300px}.price{font-size:25px}}
+ /* Share bar (owner 15.12 «طرق مشاركة للمقال») — plain crawlable links, no JS */
+ .share-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:30px 0 6px;padding:16px 18px;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px}
+ .share-title{font-weight:700;font-size:14.5px;color:#17294b}
+ .share-links{display:flex;flex-wrap:wrap;gap:10px}
+ .share-btn{font-size:13.5px;font-weight:700;text-decoration:none;border-radius:999px;padding:8px 16px;border:1px solid #e8ded0;background:#fff;color:#17294b;transition:transform .2s,border-color .2s,color .2s}
+ .share-btn:hover{transform:translateY(-2px);border-color:#c9a97a}
+ .share-whatsapp{color:#0f7b46}.share-facebook{color:#1877f2}.share-x{color:#111}.share-telegram{color:#229ed9}
+ @media(max-width:640px){.share-bar{flex-direction:column;align-items:flex-start}}
  </style>`;
  /* ---- visual guides (owner 10.12: «استرشادات سواء فيديو او صور حسب
     الملائم لكل منشور») -----------------------------------------------------
@@ -793,6 +802,37 @@ module.exports = function ({get, all}) {
      res.type('html').send(cached.value);
    } catch (err) { next(err); }
  });
+ /* Share bar helper (owner 15.12: وسيلة وصول جديدة للمقال). Plain crawlable
+    <a target="_blank" rel="noopener noreferrer"> links to each network's own
+    share intent — no JS, no third-party embed, so the CSP stays untouched
+    (script-src-attr keeps its exact directive) and the URL/title travel
+    encodeURIComponent'd so nothing can inject markup. */
+ const shareBar = (hrefPath, labels) => {
+   const u = encodeURIComponent(origin + hrefPath);
+   const t = encodeURIComponent(labels.text);
+   const link = (net, href) => `<a class="share-btn share-${net}" href="${href}" target="_blank" rel="noopener noreferrer" aria-label="${esc(labels.aria[net])}">${esc(labels.btn[net])}</a>`;
+   return `<div class="share-bar" role="group" aria-label="${esc(labels.group)}"><span class="share-title">${esc(labels.title)}</span><div class="share-links">${link('whatsapp', `https://wa.me/?text=${t}%20${u}`)}${link('facebook', `https://www.facebook.com/sharer/sharer.php?u=${u}`)}${link('x', `https://twitter.com/intent/tweet?url=${u}&text=${t}`)}${link('telegram', `https://t.me/share/url?url=${u}&text=${t}`)}</div></div>`;
+ };
+ /* Journal RSS (owner 15.12 «أدوات وصول جديدة»): one feed of every article
+    so readers, aggregators and AI crawlers can follow the journal without
+    crawling the HTML. Same routerCache + ETag/304 discipline as the sitemap
+    and llms-full.txt; /feed.xml 301s here for the conventional path. */
+ r.get('/store/blog/rss.xml', (req, res, next) => {
+   try {
+     const cached = routerCache('blog_rss_xml', 30000, () => {
+       const items = BLOG_POSTS.map((p) => {
+         const link = blogUrl(p.slug);
+         return `    <item>\n      <title>${esc(p.title)}</title>\n      <link>${esc(link)}</link>\n      <guid isPermaLink="true">${esc(link)}</guid>\n      <pubDate>${new Date(p.date + 'T00:00:00+02:00').toUTCString()}</pubDate>\n      <description>${esc(p.description)}</description>\n    </item>`;
+       }).join('\n');
+       const newest = BLOG_POSTS.map((p) => p.date).sort().pop();
+       return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>MAVI Journal — دليل التفصيل والقماش والمقاسات</title>\n    <link>${esc(origin + '/store/blog')}</link>\n    <description>مقالات عملية من ورشة MAVI عن تفصيل الفساتين على المقاس، المقاسات، الخامات، والعناية بالفستان.</description>\n    <language>ar-eg</language>\n    <lastBuildDate>${new Date(newest + 'T00:00:00+02:00').toUTCString()}</lastBuildDate>\n${items}\n  </channel>\n</rss>`;
+     });
+     res.set({ 'Cache-Control': 'public, max-age=60', 'ETag': cached.etag, 'Content-Type': 'application/rss+xml; charset=utf-8' });
+     if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
+     res.send(cached.value);
+   } catch (err) { next(err); }
+ });
+ r.get('/feed.xml', (req, res) => res.redirect(301, '/store/blog/rss.xml'));
  r.get('/store/blog/:slug', (req, res, next) => {
    try {
      const slug = String(req.params.slug || '');
@@ -809,7 +849,7 @@ module.exports = function ({get, all}) {
        const others = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3)
          .map((p) => `<a class="related-card" href="/store/blog/${encodeURIComponent(p.slug)}"><strong>${esc(p.title)}</strong></a>`).join('');
        const figureHtml = BLOG_FIGURES[post.slug] ? BLOG_FIGURES[post.slug]() : '';
-       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">${esc(post.title)}</span></nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><div class="publine"><span class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</span></div>${figureHtml}${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div><div class="note-en" lang="en" dir="ltr"><h2>IN BRIEF (ENGLISH)</h2><p>${esc(post.en)} The full guide in English: <a href="/en/store/blog/${encodeURIComponent(post.slug)}">${esc(post.enFull.title)}</a>. Questions in English? <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a> — we reply in both languages.</p></div></article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">${esc(post.title)}</span></nav><article class="article"><span class="eyebrow">MAVI · ${esc(post.category)}</span><h1>${esc(post.title)}</h1><p class="intro">${esc(post.description)}</p><div class="publine"><span class="blog-meta">نُشر في ${esc(fmtDate(post.date))}</span></div>${figureHtml}${post.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>جاهزة تبدئي؟</h2><p>تصفحي <a href="/store/">كتالوج MAVI</a> واختاري موديلكِ، أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة في بالك.</p></div><div class="note-en" lang="en" dir="ltr"><h2>IN BRIEF (ENGLISH)</h2><p>${esc(post.en)} The full guide in English: <a href="/en/store/blog/${encodeURIComponent(post.slug)}">${esc(post.enFull.title)}</a>. Questions in English? <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a> — we reply in both languages.</p></div>${shareBar('/store/blog/' + encodeURIComponent(post.slug), { group: 'مشاركة المقال', title: 'شارك المقال', text: post.title, btn: { whatsapp: 'واتساب', facebook: 'فيسبوك', x: 'إكس', telegram: 'تيليجرام' }, aria: { whatsapp: 'مشاركة عبر واتساب', facebook: 'مشاركة عبر فيسبوك', x: 'مشاركة عبر إكس', telegram: 'مشاركة عبر تيليجرام' } })}</article>${others ? `<section class="related"><h2>اقرئي كمان</h2><div class="related-grid">${others}</div></section>` : ''}`;
        /* Real visuals referenced by the structured data, honest per post:
           the measurement article embeds the real MAVI video (thumbnail =
           its real poster), the winter guide may show real catalogue photos.
@@ -882,7 +922,7 @@ module.exports = function ({get, all}) {
        const others = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3)
          .map((p) => `<a class="related-card" href="/en/store/blog/${encodeURIComponent(p.slug)}"><strong>${esc(p.enFull.title)}</strong></a>`).join('');
        const figureHtml = BLOG_FIGURES_EN[post.slug] ? BLOG_FIGURES_EN[post.slug]() : '';
-       const body = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', href: '/en/store/blog' }, { t: en.title, here: true }]) + `<article class="article"><span class="eyebrow">MAVI · ENGLISH</span><h1>${esc(en.title)}</h1><p class="intro">${esc(en.description)}</p><div class="publine"><span class="blog-meta">Published ${esc(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(post.date + 'T00:00:00+02:00')))}</span></div>${figureHtml}${en.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>Ready to start?</h2><p>Browse the <a href="/store/">MAVI catalogue</a> and pick your style, or begin from the <a href="/store/custom-design">custom design page</a> with a picture you love.</p></div><div class="note-en" lang="ar" dir="rtl"><h2>النسخة العربية</h2><p>الدليل نفسه بالعربية: <a href="/store/blog/${encodeURIComponent(post.slug)}">${esc(post.title)}</a> — وفريقنا بيرد على الواتساب بالعربي والإنجليزي.</p></div></article>${others ? `<section class="related"><h2>Read next</h2><div class="related-grid">${others}</div></section>` : ''}`;
+       const body = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', href: '/en/store/blog' }, { t: en.title, here: true }]) + `<article class="article"><span class="eyebrow">MAVI · ENGLISH</span><h1>${esc(en.title)}</h1><p class="intro">${esc(en.description)}</p><div class="publine"><span class="blog-meta">Published ${esc(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(post.date + 'T00:00:00+02:00')))}</span></div>${figureHtml}${en.sections.map((s) => `<h2>${esc(s.h)}</h2>${s.html}`).join('')}${faqHtml}<div class="box blog-cta"><h2>Ready to start?</h2><p>Browse the <a href="/store/">MAVI catalogue</a> and pick your style, or begin from the <a href="/store/custom-design">custom design page</a> with a picture you love.</p></div><div class="note-en" lang="ar" dir="rtl"><h2>النسخة العربية</h2><p>الدليل نفسه بالعربية: <a href="/store/blog/${encodeURIComponent(post.slug)}">${esc(post.title)}</a> — وفريقنا بيرد على الواتساب بالعربي والإنجليزي.</p></div>${shareBar('/en/store/blog/' + encodeURIComponent(post.slug), { group: 'Share this guide', title: 'Share this guide', text: en.title, btn: { whatsapp: 'WhatsApp', facebook: 'Facebook', x: 'X', telegram: 'Telegram' }, aria: { whatsapp: 'Share on WhatsApp', facebook: 'Share on Facebook', x: 'Share on X', telegram: 'Share on Telegram' } })}</article>${others ? `<section class="related"><h2>Read next</h2><div class="related-grid">${others}</div></section>` : ''}`;
        const graph = [
          { '@type': 'BlogPosting', '@id': url + '#post', mainEntityOfPage: url, headline: en.title, description: en.description, datePublished: post.date, dateModified: post.date, inLanguage: 'en', articleSection: 'Guides', image: [defaultOg], author: { '@type': 'Organization', name: 'MAVI', url: origin + '/store/' }, publisher: { '@id': origin + '/store/#store' } },
          { '@type': 'WebPage', '@id': url + '#webpage', url, name: en.title, description: en.description, inLanguage: 'en', isPartOf: { '@id': origin + '/store/#website' }, breadcrumb: { '@id': url + '#breadcrumb' } },

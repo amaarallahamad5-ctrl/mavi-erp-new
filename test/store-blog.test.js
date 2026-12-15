@@ -325,7 +325,50 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert(serverSrc.includes("'/store/blog'"), 'IndexNow must ping /store/blog');
     assert(serverSrc.includes('store-blog-content'), 'IndexNow must ping every article');
 
-    console.log('PASS: journal index + ' + POSTS.length + ' articles + JSON-LD + sitemap/robots/llms discovery + honesty locks');
+    // --- reach additions (owner 15.12 «أدوات وصول جديدة»): RSS + share bar ---
+    const rssRes = await fetch(base + '/store/blog/rss.xml');
+    assert.equal(rssRes.status, 200, 'RSS feed must render 200');
+    assert((rssRes.headers.get('content-type') || '').includes('application/rss+xml'), 'RSS must ship application/rss+xml');
+    const rss = await rssRes.text();
+    assert(rss.startsWith('<?xml version="1.0" encoding="UTF-8"?>'), 'RSS must declare UTF-8');
+    assert(rss.includes('<rss version="2.0">'), 'RSS 2.0 root required');
+    assert(rss.includes('<channel>'), 'RSS needs a channel');
+    assert.equal((rss.match(/<item>/g) || []).length, POSTS.length, 'RSS must carry every article exactly once');
+    assert.equal((rss.match(/<pubDate>/g) || []).length, POSTS.length, 'every RSS item needs a pubDate');
+    for (const p of POSTS) assert(rss.includes('/store/blog/' + p.slug + '<'), 'RSS missing item link: ' + p.slug);
+    assert(!rss.includes('ماڤي'), 'RSS brand must stay MAVI');
+    // conditional GET: same ETag answers 304 (routerCache discipline)
+    const rssEtag = rssRes.headers.get('etag');
+    assert(rssEtag, 'RSS must ship an ETag');
+    const rss304 = await fetch(base + '/store/blog/rss.xml', { headers: { 'if-none-match': rssEtag } });
+    assert.equal(rss304.status, 304, 'RSS must honour If-None-Match');
+    // conventional /feed.xml alias: hard 301 to the journal feed
+    const feedRes = await fetch(base + '/feed.xml', { redirect: 'manual' });
+    assert.equal(feedRes.status, 301, '/feed.xml must 301');
+    assert.equal(feedRes.headers.get('location'), '/store/blog/rss.xml', '/feed.xml must point at the journal feed');
+    // discovery: every journal head advertises the feed, hreflang trio untouched
+    const rssIdxAr = await (await fetch(base + '/store/blog')).text();
+    const rssArtAr = await (await fetch(base + '/store/blog/' + POSTS[0].slug)).text();
+    const rssIdxEn = await (await fetch(base + '/en/store/blog')).text();
+    const rssArtEn = await (await fetch(base + '/en/store/blog/' + POSTS[0].slug)).text();
+    for (const h of [rssIdxAr, rssArtAr, rssIdxEn, rssArtEn]) {
+      assert(h.includes('<link rel="alternate" type="application/rss+xml"'), 'journal head must advertise the RSS feed');
+      assert.equal((h.match(/rel="alternate" hreflang=/g) || []).length, 3, 'RSS link must not disturb the hreflang trio');
+    }
+    assert(llms.includes('/store/blog/rss.xml'), 'llms.txt must expose the RSS feed');
+    assert(llmsFull.includes('/store/blog/rss.xml'), 'llms-full.txt must expose the RSS feed');
+    // share bar on both languages: plain crawlable links, no third-party script
+    assert(rssArtAr.includes('class="share-bar"'), 'AR article must ship the share bar');
+    assert(rssArtEn.includes('class="share-bar"'), 'EN article must ship the share bar');
+    for (const h of [rssArtAr, rssArtEn]) {
+      for (const net of ['wa.me/?text=', 'facebook.com/sharer/sharer.php', 'twitter.com/intent/tweet', 't.me/share/url']) {
+        assert(h.includes(net), 'share bar missing ' + net);
+      }
+      assert((h.match(/target="_blank" rel="noopener noreferrer"/g) || []).length >= 4, 'share links must open safely in a new tab');
+      assert(!/<script[^>]+share/i.test(h), 'share bar must not pull a third-party script');
+    }
+
+    console.log('PASS: journal index + ' + POSTS.length + ' articles + JSON-LD + sitemap/robots/llms discovery + RSS + share bar + honesty locks');
   } catch (e) {
     console.error(e);
     process.exitCode = 1;
