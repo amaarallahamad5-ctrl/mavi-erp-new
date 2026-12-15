@@ -361,11 +361,20 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert(rssArtAr.includes('class="share-bar"'), 'AR article must ship the share bar');
     assert(rssArtEn.includes('class="share-bar"'), 'EN article must ship the share bar');
     for (const h of [rssArtAr, rssArtEn]) {
-      for (const net of ['wa.me/?text=', 'facebook.com/sharer/sharer.php', 'twitter.com/intent/tweet', 't.me/share/url']) {
+      for (const net of ['wa.me/?text=', 'facebook.com/sharer/sharer.php', 'twitter.com/intent/tweet', 't.me/share/url', 'pinterest.com/pin/create/button', 'mailto:?subject=', 'share-copy']) {
         assert(h.includes(net), 'share bar missing ' + net);
       }
-      assert((h.match(/target="_blank" rel="noopener noreferrer"/g) || []).length >= 4, 'share links must open safely in a new tab');
+      assert((h.match(/target="_blank" rel="noopener noreferrer"/g) || []).length >= 5, 'share links must open safely in a new tab');
       assert(!/<script[^>]+share/i.test(h), 'share bar must not pull a third-party script');
+      // copy button: inline handler only (rides script-src-attr 'unsafe-inline'),
+      // no <script> tag, clipboard guarded, feedback label carried in data-done
+      const copyBtn = (h.match(/<button type="button" class="share-btn share-copy"[^>]*>/) || [''])[0];
+      assert(copyBtn.includes('onclick="var b=this;navigator.clipboard&&navigator.clipboard.writeText(location.href)'),
+        'copy button must copy the page URL via a guarded inline handler');
+      assert(copyBtn.includes('data-done='), 'copy button needs a done label');
+      assert(h.includes('تم النسخ') || h.includes('Copied'), 'copy button must confirm the copy');
+      // Pinterest pins the real cover image, not an empty media param
+      assert(/pinterest\.com\/pin\/create\/button\/\?url=[^"&]+&media=[^"&]+/.test(h), 'pinterest share must carry media');
     }
 
     console.log('PASS: journal index + ' + POSTS.length + ' articles + JSON-LD + sitemap/robots/llms discovery + RSS + share bar + honesty locks');
