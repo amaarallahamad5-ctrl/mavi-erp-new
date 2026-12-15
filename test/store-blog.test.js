@@ -360,6 +360,16 @@ const server = app.listen(0, '127.0.0.1', async () => {
     // share bar on both languages: plain crawlable links, no third-party script
     assert(rssArtAr.includes('class="share-bar"'), 'AR article must ship the share bar');
     assert(rssArtEn.includes('class="share-bar"'), 'EN article must ship the share bar');
+    // the share STYLES must ship inside blogCss (the <style> block articles
+    // render) — putting them in productCss leaves the bar unstyled (15.12 bug:
+    // buttons piled on top of each other). Assert the rule, not just the class.
+    for (const h of [rssArtAr, rssArtEn]) {
+      const styleBlocks = h.match(/<style>[\s\S]*?<\/style>/g) || [];
+      const blogBlock = styleBlocks.find((s) => s.includes('.blog-hero{')) || '';
+      assert(blogBlock.includes('.share-bar{display:flex'), 'share CSS must live in the blog <style> block');
+      assert(blogBlock.includes('.share-btn{'), 'share button CSS missing from the blog <style> block');
+      assert(!blogBlock.includes('.gallery-extra.one img{height:400px}'), 'blog block must not be productCss');
+    }
     for (const h of [rssArtAr, rssArtEn]) {
       for (const net of ['wa.me/?text=', 'facebook.com/sharer/sharer.php', 'twitter.com/intent/tweet', 't.me/share/url', 'pinterest.com/pin/create/button', 'mailto:?subject=', 'share-copy']) {
         assert(h.includes(net), 'share bar missing ' + net);

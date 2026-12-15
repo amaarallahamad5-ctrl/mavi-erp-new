@@ -633,6 +633,16 @@ module.exports = function ({get, all}) {
  .fig-photo:hover img{border-color:#c9a97a}
  @media(max-width:900px){.blog-list{grid-template-columns:repeat(2,1fr)}.related-grid{grid-template-columns:repeat(2,1fr)}}
  @media(max-width:640px){.blog-list{grid-template-columns:1fr}.related-grid{grid-template-columns:1fr}.blog-hero{padding:26px 22px;margin:12px 0 26px;border-radius:13px}.crumb{margin-top:14px}main{padding-top:20px}.fig-compare{font-size:12.5px;grid-template-columns:76px 1fr 1fr}.fig-compare>div{padding:7px 9px}.fig-steps li{padding:11px 12px}}
+ /* Share bar (owner 15.12 «طرق مشاركة للمقال») — plain crawlable links, no JS */
+ .share-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:30px 0 6px;padding:16px 18px;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px}
+ .share-title{font-weight:700;font-size:14.5px;color:#17294b}
+ .share-links{display:flex;flex-wrap:wrap;gap:10px}
+ .share-btn{font-size:13.5px;font-weight:700;text-decoration:none;border-radius:999px;padding:8px 16px;border:1px solid #e8ded0;background:#fff;color:#17294b;transition:transform .2s,border-color .2s,color .2s}
+ .share-btn:hover{transform:translateY(-2px);border-color:#c9a97a}
+ .share-whatsapp{color:#0f7b46}.share-facebook{color:#1877f2}.share-x{color:#111}.share-telegram{color:#229ed9}
+ .share-pinterest{color:#e60023}.share-email{color:#a3815c}
+ .share-copy{cursor:pointer;font-family:inherit}
+ @media(max-width:640px){.share-bar{flex-direction:column;align-items:flex-start}}
  </style>`;
  /* Product page («اكتشفي لكل فستان») — same brand shell, product-specific
     parts. SEO untouched: canonical/JSON-LD (Product/EGP/MadeToOrder +
@@ -674,16 +684,6 @@ module.exports = function ({get, all}) {
  .related-card span{color:#8a6a45;font-weight:700;font-size:14px}
  @media(max-width:900px){.related-grid{grid-template-columns:repeat(2,1fr)}}
  @media(max-width:640px){.related-grid{grid-template-columns:1fr}.crumb{margin-top:14px}main{padding-top:20px}.gallery-extra.one img{height:300px}.price{font-size:25px}}
- /* Share bar (owner 15.12 «طرق مشاركة للمقال») — plain crawlable links, no JS */
- .share-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:30px 0 6px;padding:16px 18px;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px}
- .share-title{font-weight:700;font-size:14.5px;color:#17294b}
- .share-links{display:flex;flex-wrap:wrap;gap:10px}
- .share-btn{font-size:13.5px;font-weight:700;text-decoration:none;border-radius:999px;padding:8px 16px;border:1px solid #e8ded0;background:#fff;color:#17294b;transition:transform .2s,border-color .2s,color .2s}
- .share-btn:hover{transform:translateY(-2px);border-color:#c9a97a}
- .share-whatsapp{color:#0f7b46}.share-facebook{color:#1877f2}.share-x{color:#111}.share-telegram{color:#229ed9}
- .share-pinterest{color:#e60023}.share-email{color:#a3815c}
- .share-copy{cursor:pointer;font-family:inherit}
- @media(max-width:640px){.share-bar{flex-direction:column;align-items:flex-start}}
  </style>`;
  /* ---- visual guides (owner 10.12: «استرشادات سواء فيديو او صور حسب
     الملائم لكل منشور») -----------------------------------------------------
