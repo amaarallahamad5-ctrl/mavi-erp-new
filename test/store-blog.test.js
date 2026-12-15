@@ -194,6 +194,25 @@ const server = app.listen(0, '127.0.0.1', async () => {
           'product page must ship the English note for English readers');
         assert(prodHtml.includes('lang-pill" href="#note-en"') && prodHtml.includes('id="note-en"'),
           'product page pill must jump to the English note');
+        // owner 15.12 reach round: share bar on product pages too (7 networks,
+        // plain crawlable links + honest copy fallback), URL = absolute product URL
+        assert(prodHtml.includes('class="share-bar"') && prodHtml.includes('شارك الموديل'),
+          'product page must ship the share bar');
+        const prodShareCount = (prodHtml.match(/class="share-btn share-/g) || []).length;
+        assert.equal(prodShareCount, 7, 'product share bar must expose all 7 networks');
+        const waShare = (prodHtml.match(/href="(https:\/\/wa\.me\/\?[^"]+)"/) || [])[1];
+        assert(waShare, 'product share bar must ship the WhatsApp intent');
+        assert(decodeURIComponent(waShare).includes('/store/product/DR-04'),
+          'share intents must carry the absolute product URL');
+        assert(prodHtml.includes('data-done="تم النسخ ✓"'), 'copy button needs its honest fallback labels');
+        for (const h of [prodHtml]) {
+          const blocks = h.match(/<style>[\s\S]*?<\/style>/g) || [];
+          // anchor on a productCss-only rule: the head block also carries
+          // .related-grid{, so that anchor was ambiguous between the two
+          const prodBlock = blocks.find((s) => s.includes('.gallery-extra.one img')) || '';
+          assert(prodBlock.includes('.share-btn{'),
+            'product share CSS must live in the product <style> block (the productCss lesson)');
+        }
       } finally { server2.close(); }
     }
 
