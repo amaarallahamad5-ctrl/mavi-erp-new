@@ -367,15 +367,24 @@ const server = app.listen(0, '127.0.0.1', async () => {
       assert((h.match(/target="_blank" rel="noopener noreferrer"/g) || []).length >= 5, 'share links must open safely in a new tab');
       assert(!/<script[^>]+share/i.test(h), 'share bar must not pull a third-party script');
       // copy button: inline handler only (rides script-src-attr 'unsafe-inline'),
-      // no <script> tag, clipboard guarded, feedback label carried in data-done
+      // no <script> tag, clipboard guarded with an execCommand fallback and an
+      // explicit failure label — a denied clipboard must never lie "Copied".
       const copyBtn = (h.match(/<button type="button" class="share-btn share-copy"[^>]*>/) || [''])[0];
-      assert(copyBtn.includes('onclick="var b=this;navigator.clipboard&&navigator.clipboard.writeText(location.href)'),
-        'copy button must copy the page URL via a guarded inline handler');
-      assert(copyBtn.includes('data-done='), 'copy button needs a done label');
-      assert(h.includes('تم النسخ') || h.includes('Copied'), 'copy button must confirm the copy');
+      assert(copyBtn.includes('onclick="var b=this,u=location.href'),
+        'copy button must carry the guarded inline handler');
+      assert(copyBtn.includes('navigator.clipboard.writeText(u).then(s,f):f()'),
+        'copy button must fall back when the async clipboard API is missing');
+      assert(copyBtn.includes("document.execCommand('copy')"),
+        'copy button needs the execCommand fallback');
+      assert(copyBtn.includes('b.textContent=ok?b.dataset.done:b.dataset.fail'),
+        'copy button must report failure honestly, not fake success');
+      assert(copyBtn.includes('data-done=') && copyBtn.includes('data-fail='),
+        'copy button needs done AND fail labels');
       // Pinterest pins the real cover image, not an empty media param
       assert(/pinterest\.com\/pin\/create\/button\/\?url=[^"&]+&media=[^"&]+/.test(h), 'pinterest share must carry media');
     }
+    assert(rssArtAr.includes('تم النسخ') && rssArtAr.includes('انسخي الرابط يدويًا'), 'AR copy labels missing');
+    assert(rssArtEn.includes('Copied') && rssArtEn.includes('Copy the link manually'), 'EN copy labels missing');
 
     console.log('PASS: journal index + ' + POSTS.length + ' articles + JSON-LD + sitemap/robots/llms discovery + RSS + share bar + honesty locks');
   } catch (e) {
