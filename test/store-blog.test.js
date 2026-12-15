@@ -357,6 +357,18 @@ const server = app.listen(0, '127.0.0.1', async () => {
     }
     assert(llms.includes('/store/blog/rss.xml'), 'llms.txt must expose the RSS feed');
     assert(llmsFull.includes('/store/blog/rss.xml'), 'llms-full.txt must expose the RSS feed');
+    // visible subscribe chip on both journal indexes: crawlable <a>, no JS,
+    // and its CSS must sit inside the blog <style> block (the productCss lesson)
+    assert(rssIdxAr.includes('class="rss-sub-btn"') && rssIdxAr.includes('href="/store/blog/rss.xml"'),
+      'AR journal index needs the visible RSS subscribe button');
+    assert(rssIdxAr.includes('اشتركي في RSS'), 'AR subscribe label missing');
+    assert(rssIdxEn.includes('class="rss-sub-btn"'), 'EN journal index needs the visible RSS subscribe button');
+    assert(rssIdxEn.includes('Subscribe via RSS'), 'EN subscribe label missing');
+    for (const h of [rssIdxAr, rssIdxEn]) {
+      const blocks = h.match(/<style>[\s\S]*?<\/style>/g) || [];
+      const blogBlock = blocks.find((s) => s.includes('.blog-hero{')) || '';
+      assert(blogBlock.includes('.rss-sub-btn{'), 'RSS subscribe CSS must live in the blog <style> block');
+    }
     // share bar on both languages: plain crawlable links, no third-party script
     assert(rssArtAr.includes('class="share-bar"'), 'AR article must ship the share bar');
     assert(rssArtEn.includes('class="share-bar"'), 'EN article must ship the share bar');
