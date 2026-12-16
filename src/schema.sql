@@ -271,3 +271,14 @@ CREATE INDEX IF NOT EXISTS idx_sessions_realm_subject ON sessions(realm, subject
 CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_service_reviews_status ON service_reviews(status, updated_at DESC);
+
+-- Per-governorate delivery fees the owner maintains in the admin panel (owner
+-- 10.12: shipping must be its own line, separate from the dress price and from
+-- the production cost). Governorates without a rate stay honestly "quoted
+-- after review" — the storefront never guesses a fee.
+CREATE TABLE IF NOT EXISTS shipping_rates (
+ governorate TEXT PRIMARY KEY,
+ fee INTEGER NOT NULL CHECK (fee >= 0),
+ sort INTEGER NOT NULL DEFAULT 100,
+ updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

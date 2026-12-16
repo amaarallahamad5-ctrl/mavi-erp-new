@@ -187,6 +187,29 @@ app.use('/api/admin/custom-requests', customRequests.admin);
 const cartCustom=require('./cart-custom');
 app.use('/api/store/cart-custom',cartCustom.customer);
 app.use('/api/admin/cart-custom',cartCustom.admin);
+
+/* ---- per-governorate shipping rates (owner 10.12: الشحن منفصل عن سعر البيع).
+   Reads are staff-visible (quoting), writes are owner-only pricing decisions. ---- */
+const shipRates=express.Router();
+shipRates.get('/',A.requireStaff,(_req,res)=>{
+  res.json({rates:all('SELECT governorate, fee, sort, updated_at FROM shipping_rates ORDER BY sort, governorate')});
+});
+shipRates.put('/',A.requireOwner,(req,res)=>{
+  const b=req.body||{},gov=String(b.governorate||'').trim(),fee=Number(b.fee);
+  if(gov.length<2||gov.length>80||/[<>&"'`\\]/.test(gov))return bad(res,400,'bad_governorate','اسم المحافظة غير صالح');
+  if(!Number.isInteger(fee)||fee<0||fee>100000)return bad(res,400,'bad_fee','تكلفة الشحن لازم تكون رقم بالجنيه من 0 لـ 100000');
+  run("INSERT INTO shipping_rates(governorate, fee, sort, updated_at) VALUES(?,?,100,datetime('now')) ON CONFLICT(governorate) DO UPDATE SET fee=excluded.fee, updated_at=excluded.updated_at",gov,fee);
+  audit('shipping',gov,'rate_set',`user:${req.user.id}`,{fee});
+  res.json({ok:true});
+});
+shipRates.delete('/:governorate',A.requireOwner,(req,res)=>{
+  const gov=String(req.params.governorate||'').trim();
+  const x=run('DELETE FROM shipping_rates WHERE governorate=?',gov);
+  if(!x.changes)return res.sendStatus(404);
+  audit('shipping',gov,'rate_removed',`user:${req.user.id}`);
+  res.json({ok:true});
+});
+app.use('/api/admin/shipping-rates', express.json({limit:'64kb'}), shipRates);
 const catalogue = require('./tailoring-catalogue');
 app.use('/api/catalogue', catalogue.pub);
 /* the day's REAL generated creative photo (owner complaint 10.12): public,
@@ -409,6 +432,14 @@ store.post('/auth/logout', A.requireCustomer, (req, res) => {
 });
 
 /* ---- her own orders only ---- */
+/* Owner-maintained per-governorate delivery fees. The storefront reads this to
+   render shipping as its own line: dress price + shipping + total (owner 10.12). */
+store.get('/shipping-rates', (_req, res) => {
+  const rows = all('SELECT governorate, fee FROM shipping_rates ORDER BY sort, governorate');
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({ rates: rows });
+});
+
 store.get('/orders', A.requireCustomer, (req, res) => {
   const rows = all('SELECT id FROM orders WHERE customer_id = ? ORDER BY id DESC', req.user.id);
   res.json({ orders: rows.map(r => D.customerOrderView(r.id, req.user.id)) });
@@ -454,13 +485,17 @@ store.post('/orders', A.requireCustomer, (req, res) => {
     if (!filled) return bad(res, 422, 'measurements_required', 'التفصيل محتاج مقاساتك الأول');
   }
 
-  const fee = 0; // Shipping is quoted by the owner, never guessed.
+  /* Shipping comes from the owner's per-governorate rate table when the
+     governorate has one; otherwise it stays unquoted for staff review —
+     never guessed. It is always a separate column, never baked into the price. */
+  let fee = 0, quoted = 0;
+  if (delivery) { const rate = get('SELECT fee FROM shipping_rates WHERE governorate=?', gov); if (rate) { fee = rate.fee; quoted = 1; } }
   const created = db.transaction(() => {
     const code = D.nextOrderCode();
     const promise = new Date(Date.now() + (style.lead_days || 7) * 864e5).toISOString().slice(0, 10);
     const r = run(`INSERT INTO orders(code,customer_id,channel,status,promise_date,delivery_fee,note,governorate,delivery_requested,shipping_quoted,fabric_choice)
                    VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-                  code, req.user.id, 'online', 'new', promise, fee, orderNote || null, delivery?gov:null, delivery?1:0, delivery?0:1, fabric);
+                  code, req.user.id, 'online', 'new', promise, fee, orderNote || null, delivery?gov:null, delivery?1:0, delivery?quoted:1, fabric);
     const oid = r.lastInsertRowid;
     run('INSERT INTO order_deposits(order_id) VALUES(?)', oid);
     run(`INSERT INTO order_items(order_id,style_id,qty,colour,length_cm,size,unit_price,unit_cost)
@@ -512,7 +547,9 @@ store.post('/cart-checkout', A.requireCustomer, (req,res)=>{
   const old=get('SELECT order_id FROM cart_checkout_requests WHERE customer_id=? AND request_id=?',req.user.id,request_id);if(old)return old.order_id;
   const code=D.nextOrderCode(), days=Math.max(...clean.map(x=>x.draft?7:Number(x.style.lead_days)||7));
   const promise=clean.some(x=>x.draft)?null:new Date(Date.now()+days*864e5).toISOString().slice(0,10);
-  const oid=run(`INSERT INTO orders(code,customer_id,channel,status,promise_date,delivery_fee,note,governorate,delivery_requested,shipping_quoted) VALUES(?,?,?,?,?,?,?,?,?,?)`,code,req.user.id,'online','new',promise,0,message||null,delivery?gov:null,delivery?1:0,delivery?0:1).lastInsertRowid;
+  let shipFee=0, shipQuoted=0;
+  if(delivery){const rate=get('SELECT fee FROM shipping_rates WHERE governorate=?',gov);if(rate){shipFee=rate.fee;shipQuoted=1;}}
+  const oid=run(`INSERT INTO orders(code,customer_id,channel,status,promise_date,delivery_fee,note,governorate,delivery_requested,shipping_quoted) VALUES(?,?,?,?,?,?,?,?,?,?)`,code,req.user.id,'online','new',promise,shipFee,message||null,delivery?gov:null,delivery?1:0,delivery?shipQuoted:1).lastInsertRowid;
   run('INSERT INTO order_deposits(order_id) VALUES(?)',oid);
   for(const x of clean){
    if(x.draft){
