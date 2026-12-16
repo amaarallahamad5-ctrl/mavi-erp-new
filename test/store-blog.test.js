@@ -365,6 +365,22 @@ const server = app.listen(0, '127.0.0.1', async () => {
     const feedRes = await fetch(base + '/feed.xml', { redirect: 'manual' });
     assert.equal(feedRes.status, 301, '/feed.xml must 301');
     assert.equal(feedRes.headers.get('location'), '/store/blog/rss.xml', '/feed.xml must point at the journal feed');
+    // content negotiation (owner 16.12 «بردو بيفتح كود»): a HUMAN opening the
+    // feed URL in a browser lands on the friendly subscribe page, while every
+    // real reader/crawler (default */* Accept, like the assertions above) still
+    // gets the raw XML — so the feed itself must never disappear.
+    const navRes = await fetch(base + '/store/blog/rss.xml', {
+      redirect: 'manual',
+      headers: { 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+    });
+    assert.equal(navRes.status, 302, 'a browser navigation to rss.xml must redirect');
+    assert.equal(navRes.headers.get('location'), '/store/blog/subscribe', 'browser must land on the subscribe page');
+    const readerRes = await fetch(base + '/store/blog/rss.xml', { headers: { 'Accept': 'application/rss+xml,application/xml;q=0.9,*/*;q=0.8' } });
+    assert.equal(readerRes.status, 200, 'a feed reader must still get the XML');
+    assert((readerRes.headers.get('content-type') || '').includes('application/rss+xml'), 'reader response must stay RSS typed');
+    // browser-style navigation that also carries Sec-Fetch-Dest: document
+    const secRes = await fetch(base + '/store/blog/rss.xml', { redirect: 'manual', headers: { 'Accept': 'text/html,*/*;q=0.8', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Mode': 'navigate' } });
+    assert.equal(secRes.status, 302, 'Sec-Fetch-Dest document must redirect too');
     // discovery: every journal head advertises the feed, hreflang trio untouched
     const rssIdxAr = await (await fetch(base + '/store/blog')).text();
     const rssArtAr = await (await fetch(base + '/store/blog/' + POSTS[0].slug)).text();

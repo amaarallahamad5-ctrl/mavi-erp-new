@@ -858,6 +858,17 @@ module.exports = function ({get, all}) {
     and llms-full.txt; /feed.xml 301s here for the conventional path. */
  r.get('/store/blog/rss.xml', (req, res, next) => {
    try {
+     /* Content negotiation (owner 16.12 «بردو بيفتح كود»): a human who
+        pastes the feed URL straight into the address bar is sent to the
+        friendly subscribe page. Every real feed reader, aggregator, crawler
+        and curl asks for XML (or a wildcard) — and never puts text/html FIRST
+        the way a browser navigation does — so they keep getting the raw feed
+        untouched. 302 (not 301): negotiation, not a moved resource. */
+     const accept = String(req.headers.accept || '');
+     const first = accept.split(',')[0].split(';')[0].trim().toLowerCase();
+     const humanNav = first === 'text/html' || first === 'application/xhtml+xml'
+       || (req.headers['sec-fetch-dest'] === 'document' && accept.includes('text/html'));
+     if (humanNav) return res.redirect(302, '/store/blog/subscribe');
      const cached = routerCache('blog_rss_xml', 30000, () => {
        const items = BLOG_POSTS.map((p) => {
          const link = blogUrl(p.slug);
