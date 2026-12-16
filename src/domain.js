@@ -154,7 +154,7 @@ function customerOrderView(orderId, customerId) {
     step: cs.step,
     created_at: o.created_at,
     promise_date: o.promise_date,
-    delivery_fee: o.delivery_fee, governorate:o.governorate, delivery_requested:!!o.delivery_requested, shipping_quoted:!!o.shipping_quoted, fabric_choice:o.fabric_choice,
+    delivery_fee: o.delivery_fee, discount: o.discount, governorate:o.governorate, delivery_requested:!!o.delivery_requested, shipping_quoted:!!o.shipping_quoted, fabric_choice:o.fabric_choice,
     total: t.total, custom_price_pending:items.some(i=>i.status==='custom_pending'), // partial until all custom pieces are priced
     paid: t.paid,
     refunded: t.refunded,
