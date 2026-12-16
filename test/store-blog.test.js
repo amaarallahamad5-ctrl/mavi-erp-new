@@ -377,12 +377,33 @@ const server = app.listen(0, '127.0.0.1', async () => {
     assert(llms.includes('/store/blog/rss.xml'), 'llms.txt must expose the RSS feed');
     assert(llmsFull.includes('/store/blog/rss.xml'), 'llms-full.txt must expose the RSS feed');
     // visible subscribe chip on both journal indexes: crawlable <a>, no JS,
-    // and its CSS must sit inside the blog <style> block (the productCss lesson)
-    assert(rssIdxAr.includes('class="rss-sub-btn"') && rssIdxAr.includes('href="/store/blog/rss.xml"'),
-      'AR journal index needs the visible RSS subscribe button');
+    // and its CSS must sit inside the blog <style> block (the productCss lesson).
+    // Owner 16.12: the chip used to open the raw XML file («بيفتح كوود») — it
+    // must now land on the friendly subscribe page, never on rss.xml directly.
+    assert(rssIdxAr.includes('class="rss-sub-btn"') && rssIdxAr.includes('href="/store/blog/subscribe"'),
+      'AR journal index needs the visible RSS subscribe button pointing at /subscribe');
+    assert(rssIdxEn.includes('href="/en/store/blog/subscribe"'),
+      'EN journal index needs the subscribe button pointing at the EN subscribe page');
     assert(rssIdxAr.includes('اشتركي في RSS'), 'AR subscribe label missing');
-    assert(rssIdxEn.includes('class="rss-sub-btn"'), 'EN journal index needs the visible RSS subscribe button');
     assert(rssIdxEn.includes('Subscribe via RSS'), 'EN subscribe label missing');
+    for (const [h, chip] of [[rssIdxAr, '/store/blog/rss.xml'], [rssIdxEn, '/store/blog/rss.xml']]) {
+      const m = h.match(/class="rss-sub-btn" href="([^"]+)"/) || h.match(/href="([^"]+)"[^>]*class="rss-sub-btn"/);
+      assert(m && m[1] !== chip, 'subscribe chip must not link straight to the raw feed XML');
+    }
+    // the subscribe landing pages themselves: 200, the feed URL, a copy button,
+    // two web readers — and no raw XML body
+    for (const p of ['/store/blog/subscribe', '/en/store/blog/subscribe']) {
+      const res = await fetch(base + p);
+      assert.equal(res.status, 200, p + ' must be a real page');
+      const html = await res.text();
+      assert(html.includes('/store/blog/rss.xml'), p + ' must show the feed URL');
+      assert(html.includes('share-copy'), p + ' needs the copy-the-feed-URL button');
+      assert(html.includes('feedly.com'), p + ' must offer at least one web reader');
+      assert(!html.startsWith('<?xml'), p + ' must not serve raw XML');
+      assert(html.includes('<link rel="canonical"'), p + ' needs a canonical');
+    }
+    // /store/blog/subscribe must win over the :slug route (registered first)
+    assert.equal((await fetch(base + '/store/blog/subscribe')).headers.get('content-type').includes('html'), true);
     for (const h of [rssIdxAr, rssIdxEn]) {
       const blocks = h.match(/<style>[\s\S]*?<\/style>/g) || [];
       const blogBlock = blocks.find((s) => s.includes('.blog-hero{')) || '';

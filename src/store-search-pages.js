@@ -640,6 +640,20 @@ module.exports = function ({get, all}) {
  .rss-sub-btn:hover{transform:translateY(-2px);border-color:#c9a97a}
  .rss-sub-btn b{background:#a3815c;color:#fffdfa;border-radius:6px;padding:2px 9px;font-size:12px;letter-spacing:.08em}
  .rss-sub-btn span{font-size:13.5px;font-weight:700}
+ /* Subscribe landing (owner 16.12: pressing the chip opened raw XML «كود»).
+    The chip now lands on /store/blog/subscribe: feed URL, honest copy button,
+    two web readers, latest guides. */
+ .feed-url{display:block;direction:ltr;text-align:left;background:#f7f3ed;border:1px solid #e8ded0;border-radius:10px;padding:12px 16px;font-size:13.5px;font-weight:700;color:#17294b;overflow-x:auto;white-space:nowrap}
+ .feed-copy{margin-top:14px}
+ .reader-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px}
+ .reader-links a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;border-radius:999px;padding:10px 18px;border:1px solid #e8ded0;background:#fff;font-size:14px;font-weight:700;color:#17294b;transition:transform .2s,border-color .2s}
+ .reader-links a:hover{transform:translateY(-2px);border-color:#c9a97a}
+ .feed-preview{list-style:none;margin:0;padding:0}
+ .feed-preview li{border-bottom:1px solid #f0e7da;padding:11px 0}
+ .feed-preview li:last-child{border-bottom:none}
+ .feed-preview a{font-weight:700;color:#17294b;text-decoration:none}
+ .feed-preview a:hover{color:#a3815c}
+ .feed-preview time{display:block;font-size:12.5px;color:#8a6a45;font-weight:700;margin-top:3px}
  /* Share bar (owner 15.12 «طرق مشاركة للمقال») — plain crawlable links, no JS */
  .share-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:30px 0 6px;padding:16px 18px;background:#fffdfa;border:1px solid #e8ded0;border-radius:14px}
  .share-title{font-weight:700;font-size:14.5px;color:#17294b}
@@ -811,7 +825,7 @@ module.exports = function ({get, all}) {
      const cached = routerCache('blog_index', 30000, () => {
        const url = origin + '/store/blog';
        const cards = BLOG_POSTS.map((p, i) => `<a class="blog-card${i === 0 ? ' featured' : ''}" href="/store/blog/${encodeURIComponent(p.slug)}"><span class="blog-meta">${esc(p.category)}</span><h2>${esc(p.title)}</h2><p>${esc(p.description)}</p><span class="blog-foot">${esc(fmtDate(p.date))}</span></a>`).join('');
-       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here" aria-current="page">المدونة</span></nav><section class="blog-hero"><span class="eyebrow">MAVI JOURNAL</span><h1>دليل التفصيل والقماش والمقاسات</h1><p class="intro">مقالات عملية من ورشة MAVI: المقاسات، الخامات، خطوات الطلب، والعناية بالفستان — مكتوبة عشان تلاقي إجابتك وتفهمي كل خطوة قبل ما تطلبي.</p></section><div class="blog-list">${cards}</div><div class="rss-sub"><a class="rss-sub-btn" href="/store/blog/rss.xml" type="application/rss+xml" title="RSS — MAVI Journal"><b>RSS</b><span>اشتركي في RSS عشان توصلك المقالات الجديدة أول بأول</span></a></div><div class="note-en" lang="en" dir="ltr"><h2>IN BRIEF — FOR OUR ENGLISH READERS</h2><p>MAVI's journal answers the questions Egyptian shoppers ask every day — how made-to-measure works, how to measure at home, which fabric suits which occasion, and how to care for your dress. Every piece is cut to your own measurements and delivered anywhere in Egypt, 5–14 working days from the deposit. Questions in English? <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a> — we reply in both languages.</p></div>`;
+       const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><span class="here" aria-current="page">المدونة</span></nav><section class="blog-hero"><span class="eyebrow">MAVI JOURNAL</span><h1>دليل التفصيل والقماش والمقاسات</h1><p class="intro">مقالات عملية من ورشة MAVI: المقاسات، الخامات، خطوات الطلب، والعناية بالفستان — مكتوبة عشان تلاقي إجابتك وتفهمي كل خطوة قبل ما تطلبي.</p></section><div class="blog-list">${cards}</div><div class="rss-sub"><a class="rss-sub-btn" href="/store/blog/subscribe" title="اشتراك RSS — مدونة MAVI"><b>RSS</b><span>اشتركي في RSS عشان توصلك المقالات الجديدة أول بأول</span></a></div><div class="note-en" lang="en" dir="ltr"><h2>IN BRIEF — FOR OUR ENGLISH READERS</h2><p>MAVI's journal answers the questions Egyptian shoppers ask every day — how made-to-measure works, how to measure at home, which fabric suits which occasion, and how to care for your dress. Every piece is cut to your own measurements and delivered anywhere in Egypt, 5–14 working days from the deposit. Questions in English? <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a> — we reply in both languages.</p></div>`;
        const structured = { '@context': 'https://schema.org', '@graph': [
          { '@type': 'Blog', '@id': url + '#blog', name: 'MAVI — دليل التفصيل والقماش والمقاسات', url, description: 'مقالات MAVI عن تفصيل الفساتين على المقاس، المقاسات، الخامات، والعناية بالفستان.', inLanguage: 'ar', publisher: { '@id': origin + '/store/#store' } },
          { '@type': 'ItemList', '@id': url + '#items', name: 'مقالات مدونة MAVI', itemListElement: BLOG_POSTS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.title, url: blogUrl(p.slug) })) },
@@ -858,7 +872,27 @@ module.exports = function ({get, all}) {
    } catch (err) { next(err); }
  });
  r.get('/feed.xml', (req, res) => res.redirect(301, '/store/blog/rss.xml'));
- r.get('/store/blog/:slug', (req, res, next) => {
+ r.get('/store/blog/subscribe', (req, res, next) => {
+    try {
+      const cached = routerCache('blog_subscribe', 30000, () => {
+        const url = origin + '/store/blog/subscribe';
+        const feedUrl = origin + '/store/blog/rss.xml';
+        const encFeed = encodeURIComponent(feedUrl);
+        const latest = BLOG_POSTS.slice(-5).reverse().map((p) => `<li><a href="/store/blog/${encodeURIComponent(p.slug)}">${esc(p.title)}</a><time datetime="${esc(p.date)}">${esc(fmtDate(p.date))}</time></li>`).join('');
+        const copyOnclick = `var b=this,u='${feedUrl}',s=function(){b.textContent=b.dataset.done},f=function(){var t=document.createElement('textarea');t.value=u;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(t);b.textContent=ok?b.dataset.done:b.dataset.fail};navigator.clipboard?navigator.clipboard.writeText(u).then(s,f):f()`;
+        const body = blogCss + `<nav class="crumb" aria-label="مسار الصفحة"><a href="/store/">المتجر</a><span class="sep">/</span><a href="/store/blog">المدونة</a><span class="sep">/</span><span class="here" aria-current="page">اشتراك RSS</span></nav><article class="article subscribe-page"><span class="eyebrow">MAVI · RSS</span><h1>اشتركي في RSS عشان توصلك المقالات الجديدة أول بأول</h1><p class="intro">RSS طريقة بسيطة ومجانية: قارئ واحد بيجمّع كل مقالات MAVI الجديدة ويوصلها لكِ أول بأول — من غير تصفح ولا إشعارات مزعجة، وإنتِ تقرري امتى تقرئي.</p><div class="box"><h2>رابط التغذية</h2><code class="feed-url">${esc(feedUrl)}</code><button type="button" class="share-btn share-copy feed-copy" aria-label="نسخ رابط التغذية" data-done="تم النسخ ✓" data-fail="انسخي الرابط يدويًا" onclick="${esc(copyOnclick)}">نسخ رابط التغذية</button></div><div class="box"><h2>افتحي التغذية في قارئك المفضل</h2><div class="reader-links"><a href="https://feedly.com/i/subscription/feed/${encFeed}" target="_blank" rel="noopener noreferrer">Feedly</a><a href="https://www.inoreader.com/feed/${encFeed}" target="_blank" rel="noopener noreferrer">Inoreader</a></div><p class="intro fine">ما عندكش قارئ بعد؟ ابدئي بأي واحد فيهم — مجاني وبيشتغل من المتصفح على طول.</p></div><div class="box"><h2>آخر المقالات</h2><ul class="feed-preview">${latest}</ul></div><div class="note-en" lang="en" dir="ltr"><h2>IN BRIEF (ENGLISH)</h2><p>Every new MAVI guide straight to your RSS reader — <a href="/en/store/blog/subscribe">English subscribe page</a>. Prefer chat? <a href="https://wa.me/201013979358" target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a>, we reply in both languages.</p></div></article>`;
+        const structured = { '@context': 'https://schema.org', '@graph': [
+          { '@type': 'WebPage', '@id': url + '#webpage', url, name: 'اشتراك RSS — مدونة MAVI', inLanguage: 'ar', isPartOf: { '@id': origin + '/store/#website' } },
+          { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'المتجر', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'المدونة', item: origin + '/store/blog' }, { '@type': 'ListItem', position: 3, name: 'اشتراك RSS', item: url } ] },
+        ] };
+        return page({ title: 'اشتراك RSS — مدونة MAVI', description: 'اشتركي في RSS عشان توصلك مقالات MAVI الجديدة أول بأول — رابط التغذية وقارئات جاهزة.', url, image: defaultOg, body, structured, extraHead: blogHead, hreflangs: [ ['ar-EG', url], ['en', origin + '/en/store/blog/subscribe'], ['x-default', url] ], langPill: `<a class="lang-pill" href="/en/store/blog/subscribe" hreflang="en" lang="en">English</a>` });
+      });
+      res.set({ 'Cache-Control': 'no-cache', 'ETag': cached.etag });
+      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
+      res.type('html').send(cached.value);
+    } catch (err) { next(err); }
+  });
+  r.get('/store/blog/:slug', (req, res, next) => {
    try {
      const slug = String(req.params.slug || '');
      const post = /^[a-z0-9-]{1,60}$/.test(slug) ? BLOG_POSTS.find((p) => p.slug === slug) : null;
@@ -916,7 +950,7 @@ module.exports = function ({get, all}) {
      const cached = routerCache('blog_index_en', 30000, () => {
        const url = origin + '/en/store/blog';
        const cards = BLOG_POSTS.map((p, i) => `<a class="blog-card${i === 0 ? ' featured' : ''}" href="/en/store/blog/${encodeURIComponent(p.slug)}"><span class="blog-meta">${esc(p.enFull.title.split(':')[0].split('—')[0].trim())}</span><h2>${esc(p.enFull.title)}</h2><p>${esc(p.enFull.description)}</p><span class="blog-foot">${esc(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(p.date + 'T00:00:00+02:00')))}</span></a>`).join('');
-       const body = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', here: true }]) + `<section class="blog-hero"><span class="eyebrow">MAVI JOURNAL</span><h1>Tailoring, fabric and care — the MAVI guides</h1><p class="intro">Practical guides from the MAVI workshop: how made-to-measure works, how to measure at home, which fabric suits which occasion, and how to care for your dress — written so you know every step before you order.</p></section><div class="blog-list">${cards}</div><div class="rss-sub"><a class="rss-sub-btn" href="/store/blog/rss.xml" type="application/rss+xml" title="RSS — MAVI Journal"><b>RSS</b><span>Subscribe via RSS to get every new guide first</span></a></div><div class="note-en" lang="ar" dir="rtl"><h2>باللغة العربية</h2><p>الأدلة نفسها متوفرة بالعربية على <a href="/store/blog">مدونة MAVI</a> — وفريقنا بيرد على الواتساب بالعربي والإنجليزي.</p></div>`;
+       const body = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', here: true }]) + `<section class="blog-hero"><span class="eyebrow">MAVI JOURNAL</span><h1>Tailoring, fabric and care — the MAVI guides</h1><p class="intro">Practical guides from the MAVI workshop: how made-to-measure works, how to measure at home, which fabric suits which occasion, and how to care for your dress — written so you know every step before you order.</p></section><div class="blog-list">${cards}</div><div class="rss-sub"><a class="rss-sub-btn" href="/en/store/blog/subscribe" title="MAVI Journal — RSS subscribe"><b>RSS</b><span>Subscribe via RSS to get every new guide first</span></a></div><div class="note-en" lang="ar" dir="rtl"><h2>باللغة العربية</h2><p>الأدلة نفسها متوفرة بالعربية على <a href="/store/blog">مدونة MAVI</a> — وفريقنا بيرد على الواتساب بالعربي والإنجليزي.</p></div>`;
        const structured = { '@context': 'https://schema.org', '@graph': [
          { '@type': 'Blog', '@id': url + '#blog', name: 'MAVI Journal — tailoring, fabric & care guides', url, description: 'MAVI guides on made-to-measure tailoring, measurements, fabrics and dress care.', inLanguage: 'en', publisher: { '@id': origin + '/store/#store' } },
          { '@type': 'ItemList', '@id': url + '#items', name: 'MAVI journal articles', itemListElement: BLOG_POSTS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.enFull.title, url: origin + '/en/store/blog/' + p.slug })) },
@@ -930,7 +964,27 @@ module.exports = function ({get, all}) {
      res.type('html').send(cached.value);
    } catch (err) { next(err); }
  });
- r.get('/en/store/blog/:slug', (req, res, next) => {
+ r.get('/en/store/blog/subscribe', (req, res, next) => {
+    try {
+      const cached = routerCache('blog_subscribe_en', 30000, () => {
+        const url = origin + '/en/store/blog/subscribe';
+        const feedUrl = origin + '/store/blog/rss.xml';
+        const encFeed = encodeURIComponent(feedUrl);
+        const latest = BLOG_POSTS.slice(-5).reverse().map((p) => `<li><a href="/en/store/blog/${encodeURIComponent(p.slug)}">${esc(p.enFull.title)}</a><time datetime="${esc(p.date)}">${esc(new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'Africa/Cairo' }).format(new Date(p.date + 'T00:00:00+02:00')))}</time></li>`).join('');
+        const copyOnclick = `var b=this,u='${feedUrl}',s=function(){b.textContent=b.dataset.done},f=function(){var t=document.createElement('textarea');t.value=u;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}document.body.removeChild(t);b.textContent=ok?b.dataset.done:b.dataset.fail};navigator.clipboard?navigator.clipboard.writeText(u).then(s,f):f()`;
+        const body = blogCss + enCrumb([{ t: 'Store', href: '/store/' }, { t: 'Journal', href: '/en/store/blog' }, { t: 'RSS subscribe', here: true }]) + `<section class="blog-hero"><span class="eyebrow">MAVI · RSS</span><h1>Subscribe to RSS and get every new MAVI guide first</h1><p class="intro">RSS is simple and free: one reader collects every new MAVI article and brings it to you first — no browsing, no noisy notifications, and you decide when to read.</p></section><article class="article subscribe-page"><div class="box"><h2>Feed URL</h2><code class="feed-url">${esc(feedUrl)}</code><button type="button" class="share-btn share-copy feed-copy" aria-label="Copy the feed URL" data-done="Copied ✓" data-fail="Copy the URL manually" onclick="${esc(copyOnclick)}">Copy the feed URL</button></div><div class="box"><h2>Open the feed in your favourite reader</h2><div class="reader-links"><a href="https://feedly.com/i/subscription/feed/${encFeed}" target="_blank" rel="noopener noreferrer">Feedly</a><a href="https://www.inoreader.com/feed/${encFeed}" target="_blank" rel="noopener noreferrer">Inoreader</a></div><p class="intro fine">No reader yet? Start with either one — free and works right in the browser.</p></div><div class="box"><h2>Latest guides</h2><ul class="feed-preview">${latest}</ul></div><div class="note-en" lang="ar" dir="rtl"><h2>باللغة العربية</h2><p>نفس صفحة الاشتراك بالعربي على <a href="/store/blog/subscribe">صفحة اشتراك RSS</a> — وفريقنا بيرد على الواتساب بالعربي والإنجليزي.</p></div></article>`;
+        const structured = { '@context': 'https://schema.org', '@graph': [
+          { '@type': 'WebPage', '@id': url + '#webpage', url, name: 'RSS subscribe — MAVI Journal', inLanguage: 'en', isPartOf: { '@id': origin + '/store/#website' } },
+          { '@type': 'BreadcrumbList', itemListElement: [ { '@type': 'ListItem', position: 1, name: 'Store', item: origin + '/store/' }, { '@type': 'ListItem', position: 2, name: 'Journal', item: origin + '/en/store/blog' }, { '@type': 'ListItem', position: 3, name: 'RSS subscribe', item: url } ] },
+        ] };
+        return page({ title: 'RSS subscribe — MAVI Journal', description: 'Subscribe to the MAVI journal feed and get every new tailoring guide first — feed URL and ready-made readers.', url, image: defaultOg, body, structured, extraHead: blogHead, hreflangs: [ ['ar-EG', origin + '/store/blog/subscribe'], ['en', url], ['x-default', origin + '/store/blog/subscribe'] ], langPill: `<a class="lang-pill" href="/store/blog/subscribe" hreflang="ar" lang="ar">العربية</a>` });
+      });
+      res.set({ 'Cache-Control': 'no-cache', 'ETag': cached.etag });
+      if (req.headers['if-none-match'] === cached.etag) return res.sendStatus(304);
+      res.type('html').send(cached.value);
+    } catch (err) { next(err); }
+  });
+  r.get('/en/store/blog/:slug', (req, res, next) => {
    try {
      const slug = String(req.params.slug || '');
      const post = /^[a-z0-9-]{1,60}$/.test(slug) ? BLOG_POSTS.find((p) => p.slug === slug) : null;
