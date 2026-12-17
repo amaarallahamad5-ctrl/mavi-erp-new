@@ -416,7 +416,7 @@ module.exports = function ({get, all}) {
    const images=all('SELECT id FROM style_images WHERE style_id=? ORDER BY is_primary DESC,id',id);
    const fabrics=all('SELECT name FROM style_fabrics WHERE style_id=? ORDER BY name',id).map(x=>x.name);
    const colours=all('SELECT name FROM style_colours WHERE style_id=? ORDER BY sort',id).map(x=>x.name);
-   const name=esc(p.name),note=esc(p.note||'');const description=truncateWords('اكتشفي موديل '+p.name+' من MAVI، تفصيل على المقاس. '+(p.note||'')+' اطلبي الموديل وتابعي التفاصيل مع فريقنا.',155);
+   const name=esc(p.name),note=esc(p.note||'');const description=truncateWords('موديل '+p.name+' من MAVI بتفصيل على مقاسك بالسنتيمتر. '+(p.note||'')+' توصيل لكل محافظات مصر خلال ٥ إلى ١٤ يوم عمل بعد العربون.',155);
    const src=images.length?origin+'/api/catalogue/images/'+Number(images[0].id):defaultOg;const price=Number(p.sale_price??p.price);
    const related=all("SELECT id,name,price,sale_price FROM styles WHERE active=1 AND type='made' AND id<>? ORDER BY id LIMIT 3",id);
    const relPhotoMap=new Map();
@@ -437,7 +437,10 @@ module.exports = function ({get, all}) {
     if(colours.length)productLd.color=colours.join(', ');
    if(images.length)productLd.image=images.map(x=>origin+'/api/catalogue/images/'+Number(x.id));
    else productLd.image=[defaultOg];
-   const pageTitle=p.name+(p.note?' — '+String(p.note).slice(0,45):'')+' | MAVI';
+   /* Commercial intent (marketing plan mech. 3): Egyptian shoppers search
+      «فستان على مقاس» / «تفصيل فستان» — the note stays in the description
+      and on the page, the title carries the made-to-measure keyword. */
+   const pageTitle=p.name+' — تفصيل على مقاسك | MAVI';
    const structured={'@context':'https://schema.org','@graph':[productLd,{'@type':'WebPage','@id':productUrl+'#webpage',url:productUrl,name:pageTitle,description,inLanguage:['ar','en'],isPartOf:{'@id':origin+'/store/#website'},breadcrumb:{'@id':productUrl+'#breadcrumb'}},{'@type':'BreadcrumbList','@id':productUrl+'#breadcrumb',itemListElement:[{'@type':'ListItem',position:1,name:'المتجر',item:origin+'/store/'},{'@type':'ListItem',position:2,name:p.name,item:productUrl}]}]};
     return page({title:pageTitle,description,url:productUrl,image:src,ogType:'product',body,structured,extraHead:blogHead,langPill:`<a class="lang-pill" href="#note-en" lang="en">English</a>`});
   });
