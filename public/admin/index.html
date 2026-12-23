@@ -299,6 +299,7 @@ html[lang='en'] .ux-request[open] summary:after{content:'Hide details ⌄'}
 <script src="/admin/deletions.js?v=expenses1"></script>
 <script src="/admin/manual-orders.js?v=delivering1"></script>
 <script src="/admin/shipping-rates.js?v=shipping1"></script>
+<script src="/admin/pixel-config.js?v=pixel1"></script>
 <script src="/admin/reviews.js?v=reviews-3"></script>
 <script src="/admin/office.js?v=office41"></script>
 <script>
@@ -441,6 +442,7 @@ function navItems(){
   ];
   if(isOwner())items.push({k:'reviews',label:tr('customer_reviews'),group:'manage'},
     {k:'ship',label:btAdminText('تكلفة الشحن','Shipping rates'),group:'manage'},
+    {k:'pixel',label:btAdminText('بيكسل ميتا','Meta Pixel'),group:'manage'},
     {k:'money',label:tr('finance'),group:'manage'},
     {k:'expenses',label:btAdminText('المصروفات العامة','General expenses'),group:'manage'},
     {k:'rep',label:tr('reports'),group:'manage'},
@@ -457,6 +459,7 @@ function adminIcon(k){
    cust:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 6a3 3 0 0 1 0 6m1 2a5 5 0 0 1 3 5v1"/>',
    reviews:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"/>',
    money:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18m-5 5h2"/>',
+   pixel:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2.4"/><circle cx="15" cy="15" r="2.4"/><path d="M11.4 9H15a2 2 0 0 1 2 2v2"/>',
    ship:'<path d="M3 7h11v8H3z"/><path d="M14 10h4l3 3v2h-7z"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="19" r="2"/>',
    expenses:'<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm3 5h8M8 12h8M8 16h4"/>',
    rep:'<path d="M4 20h16M6 17v-5m5 5V7m5 10V4m4 13V9"/>',
@@ -489,7 +492,7 @@ function renderShell(content){
     <div class="admin-account"><span class="admin-account-avatar">${safeCustom((USER.name||'M').trim().charAt(0))}</span><span><b>${safeCustom(USER.name||'')}</b><small>${isOwner()?tr('admin_owner_role'):tr('admin_staff_role')}</small></span></div>
     <div class="admin-nav-body" id="admin-nav-body"><nav aria-label="${btAdminText('أقسام الإدارة','Administration sections')}">
       ${['work','library','manage'].map(g=>{const rows=items.filter(x=>x.group===g);return rows.length?`<div class="admin-nav-group"><div class="admin-nav-label">${labels[g]}</div>${rows.map(link).join('')}</div>`:''}).join('')}
-    </nav><div class="admin-sidebar-footer"><a href="${window.__MAVI_SANDBOX_PREVIEW?'/store/?shop=1':'/store/'}" target="_blank" rel="noopener noreferrer" class="admin-sidebar-store">↗ <span>${tr('open_store')}</span></a><button class="admin-footer-action" type="button" onclick="switchLanguage()">◌ <span>${btAdminText('English','العربية')}</span></button><button class="admin-footer-action" type="button" onclick="logout()">⤴ <span>${tr('logout')}</span></button></div><div class="admin-build" title="نسخة النظام الحالية — لو رسايل الذكاء الاصطناعي مش مطابقة للتوثيق، حدّثي الصفحة">بِلد 26.11-37</div>${isOwner()?'':`<div class="sidenote">${tr('admin_staff_note')}</div>`}</div>
+    </nav><div class="admin-sidebar-footer"><a href="${window.__MAVI_SANDBOX_PREVIEW?'/store/?shop=1':'/store/'}" target="_blank" rel="noopener noreferrer" class="admin-sidebar-store">↗ <span>${tr('open_store')}</span></a><button class="admin-footer-action" type="button" onclick="switchLanguage()">◌ <span>${btAdminText('English','العربية')}</span></button><button class="admin-footer-action" type="button" onclick="logout()">⤴ <span>${tr('logout')}</span></button></div><div class="admin-build" title="نسخة النظام الحالية — لو رسايل الذكاء الاصطناعي مش مطابقة للتوثيق، حدّثي الصفحة">بِلد 26.11-38</div>${isOwner()?'':`<div class="sidenote">${tr('admin_staff_note')}</div>`}</div>
     <div class="admin-shortcuts">${['dash','orders','board'].map(k=>shortcut(items.find(x=>x.k===k))).join('')}<button type="button" class="admin-shortcut" id="admin-more-toggle" aria-expanded="false" aria-controls="admin-nav-body" onclick="toggleAdminMenu()"><span class="admin-more-icon" aria-hidden="true">•••</span><span>${btAdminText('المزيد','More')}</span></button></div>
   </aside><main id="admin-main"><div class="admin-context"><span>MAVI <i>/</i> ${btAdminText('الإدارة','MANAGEMENT')}</span><span>${safeCustom(page)}</span></div>${content}</main></div>`;
   hydrateAdminReceiptImages();requestAnimationFrame(()=>{decorateAdminTables();if($('order-list-rows'))filterAdminRows('order-list-rows',ORDER_SEARCH,'order-search-empty');if($('customer-list-rows'))filterAdminRows('customer-list-rows',CUSTOMER_SEARCH,'customer-search-empty');});
@@ -511,6 +514,7 @@ async function render(){
     if(view==='cust'){await loadCustomers();return show(custView());}
     if(view==='reviews'&&isOwner())return show(await adminReviewsView());
     if(view==='ship'&&isOwner()&&typeof shippingRatesView==='function')return show(await shippingRatesView());
+    if(view==='pixel'&&isOwner()&&typeof pixelConfigView==='function')return show(await pixelConfigView());
     if(view==='money')return show(await moneyView());
     if(view==='expenses'){
       if(!isOwner())return show(`<div class="locked">${tr('ad_forbidden')}</div>`);

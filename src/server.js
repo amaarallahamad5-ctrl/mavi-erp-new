@@ -210,6 +210,24 @@ shipRates.delete('/:governorate',A.requireOwner,(req,res)=>{
   res.json({ok:true});
 });
 app.use('/api/admin/shipping-rates', express.json({limit:'64kb'}), shipRates);
+
+/* ---- Meta Pixel configuration (owner 10.12). The owner pastes the pixel id
+   from Meta Events Manager; the storefront loads the pixel ONLY after the
+   consent banner opt-in, and clearing the id disables it completely. ---- */
+const pixelConfig=express.Router();
+pixelConfig.get('/',A.requireStaff,(_req,res)=>{
+  const id=setting('meta_pixel_id','');
+  res.json({pixel_id:/^\d{15,16}$/.test(id)?id:null});
+});
+pixelConfig.put('/',A.requireOwner,(req,res)=>{
+  const raw=String((req.body||{}).pixel_id==null?'':(req.body||{}).pixel_id).trim();
+  if(raw===''){run('DELETE FROM settings WHERE key=?','meta_pixel_id');audit('settings','meta_pixel_id','cleared',`user:${req.user.id}`);return res.json({ok:true,pixel_id:null});}
+  if(!/^\d{15,16}$/.test(raw))return bad(res,400,'invalid_pixel_id','معرّف البيكسل لازم يكون 15 أو 16 رقمًا من مدير الأحداث في ميتا');
+  run("INSERT INTO settings(key,value) VALUES('meta_pixel_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",raw);
+  audit('settings','meta_pixel_id','set',`user:${req.user.id}`);
+  res.json({ok:true,pixel_id:raw});
+});
+app.use('/api/admin/pixel-config', express.json({limit:'16kb'}), pixelConfig);
 const catalogue = require('./tailoring-catalogue');
 app.use('/api/catalogue', catalogue.pub);
 /* the day's REAL generated creative photo (owner complaint 10.12): public,
@@ -438,6 +456,15 @@ store.get('/shipping-rates', (_req, res) => {
   const rows = all('SELECT governorate, fee FROM shipping_rates ORDER BY sort, governorate');
   res.set('Cache-Control', 'public, max-age=60');
   res.json({ rates: rows });
+});
+
+/* Tracking config for the consent loader. The Meta Pixel id is never a
+   secret, but nothing tracking-related runs before the consent banner's
+   opt-in — this endpoint only tells the loader WHICH id to use. */
+store.get('/tracking-config', (_req, res) => {
+  const id = setting('meta_pixel_id', '');
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({ pixel_id: /^\d{15,16}$/.test(id) ? id : null });
 });
 
 store.get('/orders', A.requireCustomer, (req, res) => {
