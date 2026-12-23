@@ -89,7 +89,7 @@ const DEFAULT_CSP = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "img-src 'self' data: blob: https://www.facebook.com",
+  "img-src 'self' data: blob: https://www.facebook.com https://www.facebook.net",
   "media-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   `script-src ${HASHED_SCRIPT_SRC} https://www.googletagmanager.com https://connect.facebook.net`,
@@ -98,6 +98,10 @@ const DEFAULT_CSP = [
   "worker-src 'self'",
   "manifest-src 'self'",
 ].join('; ');
+
+/* Meta origins are allow-listed for the CONSENT-GATED pixel only (owner 10.12):
+   nothing loads before the banner opt-in, and staging keeps them stripped.
+   Allowing an origin in CSP never loads anything by itself. */
 
 // Interactive sandbox previews embed the storefront in an iframe.
 const PREVIEW_CSP = DEFAULT_CSP.replace("frame-ancestors 'none'", 'frame-ancestors *');
