@@ -325,6 +325,34 @@ const POSTS = [
       { q: 'ممكن أطلب لون مش موجود في الكتالوج؟', a: 'أيوه — صفحة التصميم الخاص بتقبل أي لون مع الخامة اللي تختاريها: من ٥ إلى ١٤ يوم عمل بعد العربون، وتوصيل لكل محافظات مصر.' },
     ],
   },
+  {
+    slug: 'payment-and-delivery',
+    title: 'الدفع والتوصيل: إزاي تدفعي وتستلمي طلبك من MAVI',
+    description: 'كل تفاصيل الدفع والتوصيل من MAVI: الدفع بالإنستاباي أو المحفظة الإلكترونية، العربون قبل بدء التفصيل، توصيل لكل محافظات مصر، ومدة تنفيذ من ٥ إلى ١٤ يوم عمل.',
+    date: '2026-12-24',
+    category: 'الطلب والدفع',
+    sections: [
+      { h: 'الدفع إزاي بيشتغل بالظبط؟', html:
+        '<p>الطلب بيبدأ بمراجعة: بعد ما تبعتي التصميم والمقاسات، بنراجع التفاصيل معاكِ وبنأكّد <b>تكلفة التوصيل حسب محافظتك</b> — وبعدين بتبعتي لكِ تفاصيل العربون. الدفع بال<b>إنستاباي</b> أو <b>محفظة إلكترونية زي فودافون كاش</b>، وكل الأسعار في <a href="/store/">كتالوج MAVI</a> بالجنيه المصري وقبل التوصيل. مفيش أي دفع قبل ما نتفق على التفاصيل معًا — دي القاعدة اللي بتحمي طلبك.</p>' },
+      { h: 'العربون هو اللي بيبدأ الشغل', html:
+        '<p>التفصيل ما بيبدأش غير بعد ما العربون يوصل ونتراجع عليه. العربون بيأكّد أولوية طلبك ويحمي موعدك، وتكلفة التوصيل بتكون متأكدة منه قبل ما تدفعي جنيه واحد. تفاصيل الخطوات كلها في <a href="/store/blog/ordering-process-timeline">دليل خطوات الطلب</a> من المدونة.</p>' },
+      { h: 'التوصيل لكل محافظات مصر', html:
+        '<ul><li><b>كل المحافظات:</b> التوصيل لباب البيت في أي محافظة مصرية.</li><li><b>التكلفة:</b> بتتحسب حسب المحافظة وبيتأكدها فريقنا معاكِ قبل العربون — بدون مفاجآت.</li><li><b>المدة:</b> التنفيذ من ٥ إلى ١٤ يوم عمل حسب الموديل وتفاصيل الشغل اليدوي، وبعدها التوصيل مباشرة.</li></ul><p>لو عايزة تفهمي الفرق بين الفستان الجاهز والتفصيل قبل ما تقرري، <a href="/store/blog/ready-made-vs-custom">مقارنة الفستان الجاهز والتفصيل</a> بتشرح الفرق بالتفصيل.</p>' },
+      { h: 'تتبعي طلبك من «طلباتي» في أي وقت', html:
+        '<p>من حسابك في قسم «طلباتي» تقدري تتابعي حالة طلبك في أي وقت — من المراجعة للتنفيذ لحد ما يبقى جاهز للتوصيل. ولو احتجتي أي حاجة، فريقنا بيرد على الواتساب بالعربي والإنجليزي. وقبل ما تطلبي، سجّلي مقاساتك مرة واحدة — طريقة القياس في البيت مشروحة في <a href="/store/blog/measurements-at-home">دليل أخذ المقاسات</a>.</p>' },
+      { h: 'لو حصلت مشكلة بعد الاستلام', html:
+        '<p>كل قطعة عندنا مضمونة بالشغل نفسه: لو المشكلة بسببنا وقابلة للإصلاح، بنتحمّل شحن القطعة وإصلاحها وإعادتها بالكامل؛ ولو مش قابلة للإصلاح، بنسترجع المبلغ فورًا. والتفاصيل الكاملة في <a href="/store/returns">سياسة الإصلاح والاسترجاع</a>.</p>' },
+      { h: 'ابدئي منين؟', html:
+        '<p>افتحي <a href="/store/">كتالوج MAVI</a> واختاري موديل جاهز، أو ابدأي من <a href="/store/custom-design">صفحة التصميم الخاص</a> بصورة تصميمك ولونك وخامتلك — والفريق بيراجع كل تفصيلة معاكِ قبل أي دفع. وبعد الاستلام، <a href="/store/blog/care-after-delivery">دليل العناية بالفستان</a> بيخلي قطعتك تفضل زي الجديدة.</p>' },
+    ],
+    en: "Every MAVI order starts with a review: we confirm the design, your measurements and the delivery fee for your governorate, then you pay the deposit by InstaPay or mobile wallet. Production takes 5–14 working days and delivery reaches every Egyptian governorate.",
+    enFull: {"title":"Payment and Delivery: How You Pay and Receive Your MAVI Order","description":"How payment and delivery work at MAVI: InstaPay or mobile wallet, the deposit before tailoring starts, delivery to every Egyptian governorate with the fee confirmed up front, and order tracking from your account.","sections":[{"h":"How payment works","html":"<p>Your order starts with a review: once you send the design and your measurements, we check the details with you and confirm the <b>delivery fee for your governorate</b> — then we send you the deposit details. Payment is by <b>InstaPay</b> or a <b>mobile wallet such as Vodafone Cash</b>, and every price in the <a href=\"/store/\">MAVI catalogue</a> is in Egyptian pounds before delivery. Nothing is paid before we agree on the details together.</p>"},{"h":"The deposit starts the work","html":"<p>Tailoring never starts before the deposit is received and reviewed. The deposit puts your order first and protects your date, and the delivery fee is already confirmed before you pay anything. The full step-by-step is in the <a href=\"/store/blog/ordering-process-timeline\">ordering timeline guide</a>.</p>"},{"h":"Delivery across Egypt","html":"<ul><li><b>Every governorate:</b> delivery to your door anywhere in Egypt.</li><li><b>The fee:</b> calculated by governorate and confirmed with you before the deposit — no surprises.</li><li><b>The timing:</b> production takes 5–14 working days depending on the style and handwork, then delivery follows.</li></ul><p>To understand ready-made versus made-to-measure first, the <a href=\"/store/blog/ready-made-vs-custom\">comparison guide</a> lays out the difference in detail.</p>"},{"h":"Track your order from My orders","html":"<p>From your account under “My orders” you can follow your order at any time — from review to production until it is ready for delivery. And before you order, save your measurements once — the <a href=\"/store/blog/measurements-at-home\">at-home measuring guide</a> shows how.</p>"},{"h":"If something is wrong after delivery","html":"<p>Every piece is guaranteed by the work itself: if the fault is ours and the piece can be repaired, we cover pickup, repair and return delivery in full; if it cannot be repaired, we refund immediately. Full details live in the <a href=\"/store/returns\">repairs and refunds policy</a>.</p>"},{"h":"Where to start","html":"<p>Browse the <a href=\"/store/\">MAVI catalogue</a> for a ready style, or start from the <a href=\"/store/custom-design\">custom design page</a> with your picture, colour and fabric — the team reviews every detail with you before any payment. After delivery, the <a href=\"/store/blog/care-after-delivery\">care guide</a> keeps your piece looking new.</p>"}],"faq":[{"q":"How do I pay the deposit?","a":"By InstaPay or a mobile wallet such as Vodafone Cash — after we review the order and confirm the delivery fee for your governorate."},{"q":"How is the delivery fee calculated?","a":"By governorate, confirmed with you before you pay anything — catalogue prices are before delivery."},{"q":"Can I track my order after paying?","a":"Yes — from the “My orders” section of your account at any time, from review until it is ready for delivery."}]},
+    faq: [
+      { q: 'إزاي بدفع العربون؟', a: 'بالإنستاباي أو محفظة إلكترونية زي فودافون كاش — بعد ما نراجع الطلب ونأكّد تكلفة التوصيل لمحافظتك.' },
+      { q: 'تكلفة التوصيل بتتحدد إزاي؟', a: 'حسب المحافظة، وبيتأكدها الفريق معاكِ قبل ما تدفعي أي مبلغ — وجميع أسعار الكتالوج قبل التوصيل.' },
+      { q: 'أقدر أتابع طلبي بعد الدفع؟', a: 'أيوه — من قسم «طلباتي» في حسابك في أي وقت، من المراجعة لحد ما يبقى جاهز للتوصيل.' },
+    ],
+  },
 ];
 
 module.exports = { POSTS };
