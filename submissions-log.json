@@ -1,0 +1,72 @@
+[
+  {
+    "name": "Egypt Business Directory",
+    "url": "https://www.egypt-business.com",
+    "submissionUrl": "https://www.egypt-business.com/site/register",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": "https://www.egypt-business.com/company/details/mavi-1",
+    "submittedAt": "2026-12-25T00:00:00Z",
+    "notes": "Free BASIC listing, category Trade. Account 'MAVI Brand' registered through the brand inbox, email confirmed via confirmEmail token, country set to Egypt. Public page returns 200 with the factual description but still shows 'waiting for approval' - the website backlink renders after moderator approval. No password stored anywhere; account recoverable through the brand inbox."
+  },
+  {
+    "name": "Yellow Pages Egypt (YP.eg / Yellow Media)",
+    "url": "https://yellowpages.com.eg",
+    "submissionUrl": "https://yellowmedia.com.eg/started/",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-25T00:00:00Z",
+    "notes": "Free 'Add my company for free' request form: MAVI Brand, brand WhatsApp +20 101 397 9358, brand inbox email, activity 'Made-to-measure dresses and custom tailoring', city Giza, website URL, factual message. Honeypot ym_hp left empty. Confirmed on-page: 'Thank you MAVI! Your message has been received.' Listing is created by their team; check for the public profile + website link after review."
+  },
+  {
+    "name": "Egytex (Egypt's Official Textile Industry Portal)",
+    "url": "https://egytex.com",
+    "submissionUrl": "https://egytex.com/list-your-company",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": "https://egytex.com/account/company/2527",
+    "submittedAt": "2026-12-25T00:00:00Z",
+    "notes": "Free B2B listing for textile/apparel companies. Account 'MAVI Brand' created (email verified with 6-digit code from brand inbox, code arrived in Spam - search in:anywhere). Registration step 3 created company record; listing form completed: name MAVI, factual description, products, year 2020, employee_count set to 1 (no published team-size fact exists - conservative minimum), contact 'Mavi', brand phone, brand inbox email, website URL, address 'Cairo and Giza', city/governorate Cairo, category Dresses, QIZ = No (factual), consent checked. Dedup screen correctly matched our own pending record (no duplicate created - 'None of these' deliberately NOT ticked). Brand logo (public/brand/logo.jpg) uploaded via file input: 'Saved. Your listing is updated: Logo.' Completeness 78%. Status: 'Waiting for approval - usually within one working day'. Public page + dofollow website link appear after moderator approval. No password stored; account recoverable through brand inbox."
+  },
+  {
+    "name": "Bing Places for Business (Microsoft)",
+    "url": "https://www.bing.com/forbusiness",
+    "submissionUrl": "https://www.bing.com/forbusiness/singleEntity?bizid=9c934802-a8bf-48aa-b90c-55b86967c180",
+    "wave": "local-eg-directory",
+    "status": "already-live",
+    "liveOrPrUrl": "https://www.bing.com/forbusiness/singleEntity?bizid=9c934802-a8bf-48aa-b90c-55b86967c180",
+    "submittedAt": "2026-12-25T00:00:00Z",
+    "notes": "No submission needed: signed in via Facebook OAuth ('Continue as Mavi' consent granted to app_id 1781554082656429) and found an EXISTING listing 'Mavi Brand' already Published, synced with Google 1 week ago (a Google Business Profile exists and feeds it). Verified on-page: Website = https://9ev8jkxh7wzb-production-hkkaenim.us-central1.suga.run/store/ (live backlink), Phone 010 13979358, Categories: Clothing store + Women's clothing store + Professional services, Arabic+English description, 51 photos, Facebook social, services list, 'Owned by women'. Views 0 (Dec 2026). No changes made (edits reset Bing's publish clock). Follow-up: confirm GBP ownership/verification under mavibrand347 since Bing imports from it."
+  },
+  {
+    "name": "Infoeg (دليل مصر)",
+    "url": "https://infoeg.com",
+    "submissionUrl": "https://infoeg.com/page/create",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-25T00:00:00Z",
+    "notes": "Free Egyptian directory with an explicit backlink field. Submitted: title 'MAVI مافي براند', category 'ازياء واحذية', short + full Arabic description with verified facts only (founded 2020 Cairo/Giza, made-to-measure dresses S-3XL, lead time 5-14 business days, delivery all governorates, fee confirmed before deposit, InstaPay/wallet), phone 01013979358, brand inbox email, links = production /store/ URL, governorate Cairo, address 'القاهرة والجيزة', badge (landmark field) = 'بدون محل مفتوح — تفصيل وتوصيل لكل محافظات مصر' (honest: no storefront, no fake landmark), owner phone = brand number, sales-call checkbox left unchecked. On-page confirm: 'تم إضافة شركتك بنجاح. سيتم مراجعتها في القريب العاجل.' No logo upload on this form (badge is a landmark text input, not a file)."
+  },
+  {
+    "name": "Baoobab (Africa business map)",
+    "url": "https://baoobab.com",
+    "submissionUrl": "https://baoobab.com/business/mavi-brand-cairo-bonhq/claim",
+    "wave": "local-eg-directory",
+    "status": "claimed",
+    "liveOrPrUrl": "https://baoobab.com/business/mavi-brand-cairo-bonhq",
+    "submittedAt": "2026-12-25T00:00:00Z",
+    "notes": "Listing 'Mavi Brand' already existed (previous round, matches 2026-12-23 report) with Address 'Online store - delivery across Egypt, Cairo', phone ending 358, and Website = production /store/ URL already on the public page (backlink live). Add-business form correctly detected the duplicate ('Mavi Brand is already listed with that number or name') so no duplicate was created; went through '/claim' instead: radio 'Yes, all right', ownerName 'Mavi (MAVI Brand)', contact +201013979358. On-page confirm: 'Thank you, we have your claim - A moderator will contact you... usually within a few days, and call the business number to confirm it is you. Then Mavi Brand shows as Owner-claimed.' NOTE: owner should expect a verification CALL from Baoobab on +20 101 397 9358."
+  },
+  {
+    "name": "Nab3 (نبع - دليل نبع)",
+    "url": "https://nab3.info",
+    "submissionUrl": "https://nab3.info/add-company",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-25T00:00:00Z",
+    "notes": "Arab business directory (716k companies, review + publish within 48h per FAQ). Vue 3 SPA form posting to POST /api/v1/companies/submit (multipart). Submitted with verified facts only: companyName 'MAVI مافي براند', career 'فساتين تفصيلية وملابس نسائية على المقاس', employees '1 - 9 موظفين' (conservative minimum - no published team-size fact), supplier_type 'تجارة تجزئة', founded_year 2020, categories 'الملابس الجاهزة و الجلود', country مصر, city القاهرة, telephone 01013979358, email brand inbox, url = production /store/ URL, location 'القاهرة والجيزة', bio = factual Arabic description (lead 5-14 business days, delivery all governorates, fee confirmed before deposit, InstaPay/wallet), fb facebook.com/mavibrand11; cr_number/fax/zip/postBox left empty (no facts). No Turnstile sitekey on page (meta absent - widget never renders, token not required). Confirmation: subsequent submit attempts get HTTP 422 with message 'هذه الشركة مُسجلة بالفعل في انتظار المراجعة. لا حجز لإرساله مرة أخرى.' - i.e. the record EXISTS pending review and dedup blocks duplicates. Public page + website backlink appear after moderator approval (search?word=MAVI shows nothing while pending)."
+  }
+]
