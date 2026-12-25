@@ -353,6 +353,32 @@ const POSTS = [
       { q: 'أقدر أتابع طلبي بعد الدفع؟', a: 'أيوه — من قسم «طلباتي» في حسابك في أي وقت، من المراجعة لحد ما يبقى جاهز للتوصيل.' },
     ],
   },
+  {
+    slug: 'delivery-fee-by-governorate',
+    title: 'تكلفة التوصيل حسب محافظتك: متى تعرفيها قبل الدفع',
+    description: 'تكلفة التوصيل في مصر بتختلف حسب محافظتك، وبتأكدها فريقنا معاكِ قبل العربون ولا قبل أي دفع — كل التفاصيل في دليل MAVI.',
+    date: '2026-12-25',
+    category: 'الطلب والدفع',
+    sections: [
+      { h: 'التكلفة بتتأكد من محافظتك قبل العربون', html:
+        '<p>تكلفة التوصيل مش رقم ثابت: بتتحسب حسب محافظتك، وبيتأكدها فريقنا معاكِ قبل ما نتفق على العربون ولا تدفعي جنيه واحد. كل أسعار الكتالوج في <a href="/store/">كتالوج MAVI</a> بالجنيه المصري ومفيش أي دفع قبل التأكيد.</p>' },
+      { h: 'التوصيل لكل المحافظات', html:
+        '<ul><li><b>كل المحافظات:</b> التوصيل لباب البيت في أي محافظة مصرية.</li><li><b>بدون مفاجآت:</b> التكلفة بتأكدها معاكِ قبل العربون — مش بعد الطلب.</li></ul>' },
+      { h: 'الخطوات قبل ما نعرف التكلفة', html:
+        '<p>الطلب بيبدأ بمراجعة: تبعتي موديلًا جاهز من <a href="/store/">كتالوج MAVI</a> أو ابدئي من <a href="/store/custom-design">صفحة التصميم الخاص</a> وسيجيلكِ مقاساتك، وبنراجع التفاصيل معاكِ — وبنأكّد التكلفة في الآخر.</p><p>الخطوات كلها مفصّلة في <a href="/store/blog/ordering-process-timeline">دليل خطوات الطلب</a>.</p>' },
+      { h: 'العربون هو أول حد', html:
+        '<p>العربون هو أول حد: قبل ما يبدأ التنفيذ، بتأكدها الفريق معاكِ — ولا قبل ما توقعي أي مبلغ.</p>' },
+      { h: 'تتبعي الطلب من «طلباتي»', html:
+        '<p>من حسابك في قسم «طلباتي» تقدري تتابعي حالة طلبك في أي وقت — من المراجعة حتى الاستلام. ولو نسيتي مقاساتك، دليل أخذ المقاسات في <a href="/store/blog/measurements-at-home">دليل أخذ المقاسات</a>.</p>' },
+    ],
+    en: "The delivery fee in Egypt is calculated by governorate and confirmed with you before the deposit is agreed — delivery reaches your door in any Egyptian governorate, and nothing is paid before the fee is known.",
+    enFull: {"title":"Delivery Fee by Governorate: When You Find It Before Paying","description":"The delivery fee in Egypt is calculated by governorate, confirmed with you before the deposit is agreed, and delivery reaches your door in any Egyptian governorate.","sections":[{"h":"The fee is confirmed by your governorate before the deposit","html":"<p>The delivery fee is not a fixed number: it is calculated based on your governorate, and our team confirms it with you before we agree on the deposit or you pay anything. All catalogue prices are in Egyptian pounds before delivery, with nothing paid before confirmation.</p>"},{"h":"Delivery to every Egyptian governorate","html":"<ul><li><b>Every governorate:</b> delivery to your door anywhere in Egypt.</li><li><b>No surprises:</b> the fee is confirmed with you before the deposit — not after the order.</li></ul>"},{"h":"The steps before the fee is known","html":"<p>Your order starts with a review: choose a catalogue style or start from the <a href=\"/store/\">MAVI catalogue</a> and send your measurements, and we review the details with you — the fee is confirmed in the last step.</p><p>The full steps are in the <a href=\"/store/blog/ordering-process-timeline\">ordering timeline guide</a>.</p>"},{"h":"The deposit comes after the fee is confirmed","html":"<p>The deposit is the first money moving: the fee is already confirmed before the deposit is agreed, and the deposit puts your order first and protects your date.</p>"},{"h":"Track your order from My orders","html":"<p>From your account under “My orders” you can follow your order at any time — from review until delivery. And if you lost your measurements, the <a href=\"/store/blog/measurements-at-home\">at-home measuring guide</a> shows how to save them once.</p>"}],"faq":[{"q":"How do I know the delivery fee for my governorate?","a":"It is calculated based on your governorate and our team confirms it with you before the deposit is agreed — nothing is paid before the fee is known."},{"q":"Is delivery available in every Egyptian governorate?","a":"Yes — delivery to your door anywhere in Egypt."},{"q":"Is anything paid before the fee is confirmed?","a":"No — the delivery fee is confirmed with you before the deposit, and catalogue prices are before delivery."}]},
+    faq: [
+      { q: 'كيف أعرف تكلفة التوصيل لمحافظتي؟', a: 'بتتحسب حسب محافظتك، وبيتأكدها فريقنا معاكِ قبل ما نتفق على العربون ولا تدفعي أي مبلغ.' },
+      { q: 'هل التوصيل لكل المحافظات مصرية؟', a: 'نعم — التوصيل لباب البيت في أي محافظة مصرية.' },
+      { q: 'هل أي دفع بيتم قبل تأكيد التكلفة؟', a: 'لأ — التكلفة بتأكدها معاكِ قبل العربون ولا قبل أي دفع.' },
+    ],
+  },
 ];
 
 module.exports = { POSTS };
