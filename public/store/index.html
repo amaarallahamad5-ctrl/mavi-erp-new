@@ -243,7 +243,19 @@ body{padding-bottom:0!important}.bottomnav{display:none!important}.tabs{display:
 .faq-cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:24px}
 .faq-cta a{background:#172c50;color:#fff;padding:11px 20px;border-radius:6px;text-decoration:none;font-weight:700;font-size:13.5px}
 .faq-cta a.ghost{background:transparent;color:#172c50;border:1px solid #172c50}
-@media(max-width:767px){.faq-grid{grid-template-columns:1fr}.faq-item h3{font-size:16px}}
+/* Static facts table — sits outside the JS catalogue like the FAQ so crawlers
+   see real <table> markup for ordering / payment / delivery facts. */
+.store-facts{background:#fffdf9;border-top:1px solid #e8ded0;padding:54px 0 6px}
+.facts-scroll{overflow-x:auto}
+.facts-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e8ded0;border-radius:14px;box-shadow:0 1px 2px rgba(27,34,51,.04);margin-top:6px}
+.facts-table caption{caption-side:top;text-align:start;font:700 13px Tahoma,Arial,sans-serif;color:#8a6a45;letter-spacing:.06em;padding:0 0 10px}
+.facts-table th,.facts-table td{padding:14px 18px;border-bottom:1px solid #f0e9de;font-size:14px;line-height:1.9;text-align:start;vertical-align:top}
+.facts-table thead th{background:#faf5ed;color:#17294b;font-weight:700;letter-spacing:.02em}
+.facts-table tbody th{background:#fffdf9;color:#17294b;font-weight:700;width:26%}
+.facts-table tbody td{color:#4a5462}
+.facts-table tr:last-child th,.facts-table tr:last-child td{border-bottom:0}
+.facts-table a{color:#172c50;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:767px){.faq-grid{grid-template-columns:1fr}.faq-item h3{font-size:16px}.facts-table th,.facts-table td{padding:11px 12px;font-size:13.5px}.facts-table tbody th{width:36%}}
 </style><link rel="stylesheet" href="/assets/fonts/noto-kufi-arabic.css?v=nka1"><link rel="stylesheet" href="/store/elegance.css?v=elegance2">
 </head>
 <body>
@@ -253,6 +265,30 @@ body{padding-bottom:0!important}.bottomnav{display:none!important}.tabs{display:
 <button class="mavi-cart-float" type="button" onclick="cartOpen()" aria-label="سلة التسوق / Shopping cart" title="سلة التسوق / Shopping cart"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.2 10.1a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 1.9-1.5L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg><span id="mavi-cart-count" class="mavi-cart-badge" aria-live="polite">0</span></button>
 <div class="wrap" id="bt-collection"><div class="tabs" id="tabs"></div><div id="view"></div></div>
 
+<section class="store-facts" id="store-facts" aria-labelledby="store-facts-title">
+<div class="bt-wrap">
+<div class="bt-sectionhead">
+<span class="bt-kicker">ORDER · PAYMENT · DELIVERY</span>
+<h2 id="store-facts-title"><span class="bt-ar">كل اللي محتاجين تعرفيه قبل ما تطلبي</span><span class="bt-en">Everything to know before you order</span></h2>
+<p><span class="bt-ar">مدة التفصيل، طريقة الدفع، والتوصيل لكل المحافظات — الحقائق كاملة من غير مفاجآت.</span><span class="bt-en">Lead time, payment and delivery across every governorate — the full facts, no surprises.</span></p>
+<div class="bt-secrule"></div>
+</div>
+<div class="facts-scroll">
+<table class="facts-table">
+<caption><span class="bt-ar">الطلب والدفع والتوصيل في MAVI</span><span class="bt-en">Ordering, payment and delivery at MAVI</span></caption>
+<thead><tr><th scope="col"><span class="bt-ar">البند</span><span class="bt-en">Topic</span></th><th scope="col"><span class="bt-ar">التفاصيل</span><span class="bt-en">Details</span></th></tr></thead>
+<tbody>
+<tr><th scope="row"><span class="bt-ar">مدة التفصيل</span><span class="bt-en">Lead time</span></th><td><span class="bt-ar">من ٥ إلى ١٤ يوم عمل حسب الموديل وتفاصيل اليدوية اللي فيه.</span><span class="bt-en">5–14 business days, depending on the style and the handwork involved.</span></td></tr>
+<tr><th scope="row"><span class="bt-ar">التوصيل</span><span class="bt-en">Delivery</span></th><td><span class="bt-ar">بنوصّل لكل محافظات مصر.</span><span class="bt-en">We deliver to every Egyptian governorate.</span></td></tr>
+<tr><th scope="row"><span class="bt-ar">تكلفة التوصيل</span><span class="bt-en">Delivery fee</span></th><td><span class="bt-ar">بتتحدد حسب المحافظة وبتتأكد معاكِ قبل تأكيد الحجز ودفع العربون — مفيش مبالغ مخفية بعد كده.</span><span class="bt-en">It depends on your governorate and is confirmed with you before the deposit — no hidden charges later.</span></td></tr>
+<tr><th scope="row"><span class="bt-ar">طريقة الدفع</span><span class="bt-en">Payment</span></th><td><span class="bt-ar">إنستاباي أو محفظة إلكترونية زي فودافون كاش — والتفصيل بيبدأ بعد مراجعة إيصال العربون.</span><span class="bt-en">InstaPay or a mobile wallet such as Vodafone Cash — tailoring starts once the deposit receipt is reviewed.</span></td></tr>
+<tr><th scope="row"><span class="bt-ar">الأسعار</span><span class="bt-en">Prices</span></th><td><span class="bt-ar">بالجنيه المصري وقبل التوصيل.</span><span class="bt-en">In EGP, before delivery.</span></td></tr>
+<tr><th scope="row"><span class="bt-ar">الإصلاح والاسترجاع</span><span class="bt-en">Repairs &amp; refunds</span></th><td><span class="bt-ar">لو السبب منّا والقطعة بتتصلح: شحن القطعة وإصلاحها وإعادتها علينا بالكامل، ولو مش بتتصلح المبلغ بيترد فورًا — التفاصيل في <a href="/store/returns">سياسة الإصلاح والاسترجاع</a>.</span><span class="bt-en">If the fault is ours and the piece can be repaired, we cover shipping, repair and return delivery in full; if it cannot be repaired we refund immediately — see the <a href="/store/returns">repairs &amp; refunds policy</a>.</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
 <section class="store-faq" id="store-faq" aria-labelledby="store-faq-title">
 <div class="bt-wrap">
 <div class="bt-sectionhead">
