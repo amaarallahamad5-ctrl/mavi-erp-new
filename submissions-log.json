@@ -88,5 +88,55 @@
     "liveOrPrUrl": "https://www.brownbook.net/business/56506802/mavi-brand",
     "submittedAt": "2026-12-26T00:00:00Z",
     "notes": "Step-1 form filled fully (name MAVI Brand, NAICS category Clothing and Clothing Accessories Retailers, city Cairo, country Egypt, phone 01013979358, email mavibrand347@gmail.com, website + display website = production /store/ URL, Facebook mavibrand11) then step-2 register form filled (email/name/terms; password generated in-page only, never written to disk) - submit succeeded and Brownbook assigned businessId 56506802. Public page verified 200 on 2026-12-26: self-referencing canonical, meta description present, anchor to the production /store/ URL with rel=noopener noreferrer and NO nofollow (dofollow backlink), phone/email/Facebook/Cairo/category all rendered. Login/validation step still open (LOGIN button gated by reCAPTCHA - deliberately not bypassed); account recoverable through the brand inbox. NOTE: page returns 403 to plain fetch (Cloudflare) but 200 in a real browser."
+  },
+  {
+    "name": "MadeInEgypt (دليل الموردين المصري)",
+    "url": "https://www.madeinegypt.com",
+    "submissionUrl": "https://www.madeinegypt.com/ar-register.php",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-27T00:00:00Z",
+    "notes": "Free listing submitted 2026-12-27 via ar-register.php: type Retail, company 'MAVI Brand', contact 'Mavi', brand inbox email, WhatsApp +201013979358, category textiles, factual Arabic description including the production /store/ URL (the form has no website field). On-page confirm: 'تم استلام طلبك! شكراً لك، MAVI Brand! ... قيد المراجعة. سنتواصل معك على mavibrand347@gmail.com'. No account/password involved (direct form). Public page + website link appear after review."
+  },
+  {
+    "name": "DalilBook (دليل بوك)",
+    "url": "https://dalilbook.com",
+    "submissionUrl": "https://dalilbook.com/ar/eg/merchant-register",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-27T00:00:00Z",
+    "notes": "Free basic listing (Egypt merchant register, 5-step wizard) submitted 2026-12-27: name_ar 'مافي براند MAVI', name_en 'MAVI Brand', category 222 (اتيليه - ترزى), city القاهرة, area 'اونلاين بدون محل مفتوح', address = online Cairo/Giza delivery text, phone/WhatsApp 01013979358, website = production /store/ URL, business + owner email = brand inbox, owner 'Mavi', GBP cid maps link in google_maps_url, Facebook/Instagram links. Working-hours step left unselected (optional; no published hours fact exists - none invented); tax_id left empty (optional); free basic plan kept (no paid upgrade). First submit bounced on area symbols (em-dash disallowed) - fixed to plain text and resubmitted. Confirm: 'تم استلام الطلب بنجاح ... المراجعة خلال 24 إلى 48 ساعة عمل'. Public profile + backlink after approval. No account/password (direct form)."
+  },
+  {
+    "name": "Local Egypt (دليل مصر المحلي)",
+    "url": "https://localegypt.net",
+    "submissionUrl": "https://localegypt.net/en/add-business",
+    "wave": "local-eg-directory",
+    "status": "submitted",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-27T00:00:00Z",
+    "notes": "Free listing submitted 2026-12-27. Account created in the owner's real browser (name 'Mavi', brand inbox email; password generated in-page only, never written to disk or displayed - recoverable via inbox password reset; Cloudflare Turnstile completed automatically in the real browser, no challenge solved by hand). Dedup search for 'Mavi' found no matching listing (unrelated results deliberately NOT claimed), manual entry chosen instead of Google-Maps import: name 'مافي براند MAVI', category tailors, state Cairo, city القاهرة, address 'اونلاين القاهرة والجيزة توصيل لكل محافظات مصر بدون محل مفتوح', phone 01013979358, website = production /store/ URL, factual Arabic description incl. AR/EN WhatsApp and no-storefront honesty. website_confirm left empty (accepted). Confirm: 'شكراً لك، طلبك قيد المراجعة!' Public page + website link after manual review (within a few days)."
+  },
+  {
+    "name": "Dalil IMEX (دليل الشركات والمصانع)",
+    "url": "https://dalilimex.com",
+    "submissionUrl": "https://dalilimex.com/en/add-your-company/",
+    "wave": "local-eg-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-27T00:00:00Z",
+    "notes": "NOT submitted (attempted 2026-12-27): the free form was filled fully (MAVI Brand, Tailors and Embroiderers, Cairo, online address text, phone/mobile, brand email, production /store/ website, factual English about, honeypot hp_url left empty, featured upsell left unchecked) but validation requires choosing a specific Cairo district and the area select offers only real districts (no generic/online option). Skipped rather than publish a false location. Revisit only if a generic option appears."
+  },
+  {
+    "name": "Google Business Profile (Mavi Brand)",
+    "url": "https://business.google.com",
+    "submissionUrl": "https://business.google.com/locations",
+    "wave": "local-seo",
+    "status": "already-live",
+    "liveOrPrUrl": "https://www.google.com/maps?cid=8232471023322021023",
+    "submittedAt": "2026-12-27T00:00:00Z",
+    "notes": "Already live and VERIFIED (checked 2026-12-27 in business.google.com/locations under the brand Google account): single profile 'Mavi Brand', Egypt, ownership 100% verified. Public search panel shows Website = production /store/ URL (already set - left untouched; no edit made to avoid re-verification risk), Cairo location, Facebook connected. This is the same GBP that feeds Bing Places. No add/claim action needed or taken."
   }
 ]
