@@ -114,10 +114,10 @@
     "url": "https://localegypt.net",
     "submissionUrl": "https://localegypt.net/en/add-business",
     "wave": "local-eg-directory",
-    "status": "submitted",
-    "liveOrPrUrl": null,
+    "status": "live",
+    "liveOrPrUrl": "https://localegypt.net/business/mavi-cairo",
     "submittedAt": "2026-12-27T00:00:00Z",
-    "notes": "Free listing submitted 2026-12-27. Account created in the owner's real browser (name 'Mavi', brand inbox email; password generated in-page only, never written to disk or displayed - recoverable via inbox password reset; Cloudflare Turnstile completed automatically in the real browser, no challenge solved by hand). Dedup search for 'Mavi' found no matching listing (unrelated results deliberately NOT claimed), manual entry chosen instead of Google-Maps import: name 'مافي براند MAVI', category tailors, state Cairo, city القاهرة, address 'اونلاين القاهرة والجيزة توصيل لكل محافظات مصر بدون محل مفتوح', phone 01013979358, website = production /store/ URL, factual Arabic description incl. AR/EN WhatsApp and no-storefront honesty. website_confirm left empty (accepted). Confirm: 'شكراً لك، طلبك قيد المراجعة!' Public page + website link after manual review (within a few days)."
+    "notes": "APPROVED and LIVE (verified 28/12): public listing https://localegypt.net/business/mavi-cairo appears in Local Egypt search for 'MAVI' with our data: name 'مافي براند MAVI', category ترزي وخياطة وتفصيل، city القاهرة, phone 01013979358, website = production /store/ URL, online address text (no false physical location invented). Submitted 2026-12-27 via account created in the owner's real browser (password generated in-page only, never written to disk). Confirm on the directory: 'تم استلام الطلب بنجاح' → public page after manual review."
   },
   {
     "name": "Dalil IMEX (دليل الشركات والمصانع)",
