@@ -42,6 +42,25 @@ module.exports = function ({get, all}) {
   try{const u=new URL(raw);if(u.protocol==='https:'||u.protocol==='http:')return u.origin;}catch(_){}
   return defaultOrigin;
  })();
+  /* Canonical-host redirect for the domain move (dormant until PUBLIC_ORIGIN
+     points at the owned domain): requests arriving on the legacy Suga host
+     (or the www twin of the canonical host) 301 to the canonical origin with
+     path+query preserved, so every old URL keeps working and passes its
+     signals to the new domain (Google site-move guidance: keep >= 1 year).
+     Narrow by design: only the two known hosts redirect, staging is exempt,
+     and /healthz probes are never redirected. APIs/static are mounted
+     before this router, so catalogue images keep serving on the old host. */
+  r.use((req,res,next)=>{
+   try{
+    if(origin===defaultOrigin||process.env.MAVI_STAGING_MODE==='1')return next();
+    const canonHost=new URL(origin).hostname.toLowerCase();
+    const oldHost=new URL(defaultOrigin).hostname.toLowerCase();
+    const reqHost=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].split(':')[0].trim().toLowerCase();
+    if(req.path==='/healthz')return next();
+    if(reqHost===oldHost||reqHost==='www.'+canonHost)return res.redirect(301,origin+req.originalUrl);
+   }catch(_){}
+   next();
+  });
  const defaultOg=origin+'/brand/og-cover.jpg';
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const productPath=id=>'/store/product/'+encodeURIComponent(id);
