@@ -138,5 +138,25 @@
     "liveOrPrUrl": "https://www.google.com/maps?cid=8232471023322021023",
     "submittedAt": "2026-12-27T00:00:00Z",
     "notes": "Already live and VERIFIED (checked 2026-12-27 in business.google.com/locations under the brand Google account): single profile 'Mavi Brand', Egypt, ownership 100% verified. Public search panel shows Website = production /store/ URL (already set - left untouched; no edit made to avoid re-verification risk), Cairo location, Facebook connected. This is the same GBP that feeds Bing Places. No add/claim action needed or taken."
+  },
+  {
+    "name": "BusinessDirectoryLists (دليل الأعمال)",
+    "url": "https://businessdirectorylists.com",
+    "submissionUrl": "https://businessdirectorylists.com/addcompany",
+    "wave": "local-eg-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-28T00:00:00Z",
+    "notes": "NOT submitted (attempted 2026-12-28): free quick-add form (no account) but gated by an interactive reCAPTCHA v2 widget (g-recaptcha present, response token empty) plus autocomplete-only category/country/city pickers. Per policy the challenge is never solved by hand and no bypass attempted. Resume only with the owner clicking the reCAPTCHA in the real browser; all listing facts are ready (MAVI Brand, atelier Cairo/Giza online, +201013979358, production /store/ URL, brand inbox)."
+  },
+  {
+    "name": "Buy Egypt - باي مصر (Buy.com.eg)",
+    "url": "https://buy.com.eg",
+    "submissionUrl": "https://buy.com.eg/ar/register?type=business",
+    "wave": "local-eg-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-28T00:00:00Z",
+    "notes": "NOT submitted (attempted 2026-12-28): business registration requires a WhatsApp OTP sent to the mobile number (same number becomes the login) and the marketplace takes commission on sales through the platform. Stopped before entering any data: OTP must be received/entered by the owner and commission terms reviewed by the owner first. No CAPTCHA was present on the form."
   }
 ]
