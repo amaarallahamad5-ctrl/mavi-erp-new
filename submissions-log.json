@@ -158,5 +158,35 @@
     "liveOrPrUrl": null,
     "submittedAt": "2026-12-28T00:00:00Z",
     "notes": "NOT submitted (attempted 2026-12-28): business registration requires a WhatsApp OTP sent to the mobile number (same number becomes the login) and the marketplace takes commission on sales through the platform. Stopped before entering any data: OTP must be received/entered by the owner and commission terms reviewed by the owner first. No CAPTCHA was present on the form."
+  },
+  {
+    "name": "FindInEgypt (findinegypt.com)",
+    "url": "https://www.findinegypt.com",
+    "submissionUrl": "https://www.findinegypt.com/company/signup",
+    "wave": "local-eg-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-29T00:00:00Z",
+    "notes": "NOT submitted (inspected 2026-12-29): new company registration is temporarily paused (waitlist only: name/company/email) AND the waitlist form carries an interactive reCAPTCHA v2 (widget present, response token empty) with honeypot hp. Per policy no challenge solved. Revisit only when registration reopens and (if still CAPTCHA-gated) with the owner present."
+  },
+  {
+    "name": "Africa Listings (africalistings.com)",
+    "url": "https://africalistings.com",
+    "submissionUrl": "https://africalistings.com/join",
+    "wave": "global-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-29T00:00:00Z",
+    "notes": "NOT submitted (inspected 2026-12-29): free signup form (email x2, password x2, three consent checkboxes for terms/privacy/purchases) gated by interactive reCAPTCHA v2 (api2). Stopped before entering data: challenge policy + low marginal value vs. account sprawl. Resume only if the owner wants an account created in their presence."
+  },
+  {
+    "name": "Cybo (cybo.com)",
+    "url": "https://cybo.com",
+    "submissionUrl": "https://cybo.com/add-business",
+    "wave": "global-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2026-12-29T00:00:00Z",
+    "notes": "NOT submitted (attempted 2026-12-29): step 1 filled honestly (MAVI Brand, Egypt EG, Cairo Governorate, online Cairo/Giza address, phone, brand email, production /store/ website; no CAPTCHA on the form) and step 2 duplicate check showed only unrelated 'Suga' businesses worldwide (none claimed). Final step states 'Sign in is required to add a business'. Stopped at the sign-in wall rather than create another account with an unstored generated password for a disputed-follow, medium-relevance listing. Resume in minutes with the owner signed in (form state will need refilling)."
   }
 ]
