@@ -188,5 +188,35 @@
     "liveOrPrUrl": null,
     "submittedAt": "2026-12-29T00:00:00Z",
     "notes": "NOT submitted (attempted 2026-12-29): step 1 filled honestly (MAVI Brand, Egypt EG, Cairo Governorate, online Cairo/Giza address, phone, brand email, production /store/ website; no CAPTCHA on the form) and step 2 duplicate check showed only unrelated 'Suga' businesses worldwide (none claimed). Final step states 'Sign in is required to add a business'. Stopped at the sign-in wall rather than create another account with an unstored generated password for a disputed-follow, medium-relevance listing. Resume in minutes with the owner signed in (form state will need refilling)."
+  },
+  {
+    "name": "Souq Cairo - دليل القاهرة (souq-cairo.online)",
+    "url": "https://souq-cairo.online",
+    "submissionUrl": "https://souq-cairo.online/register-business",
+    "wave": "local-eg-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2027-01-02T00:00:00Z",
+    "notes": "NOT submitted (inspected 2027-01-02): 6-step free wizard, no CAPTCHA detected (categories include clothing stores, women sub-category). Recon completed steps 1-2 honestly (category + factual name/description, price on request); step 3 photos optional. Step 4 requires selecting one of 12 physical Cairo districts (Downtown/Tahrir, Nasr City, Maadi, Zamalek, ...) with NO generic/online option, so submitting would publish a false location for an online-only atelier. Skipped (same precedent as Dalil IMEX). Revisit only if a generic/online option appears."
+  },
+  {
+    "name": "Acompio Egypt (egypt.acompio.com)",
+    "url": "https://egypt.acompio.com",
+    "submissionUrl": "https://account.acompio.com/",
+    "wave": "global-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2027-01-02T00:00:00Z",
+    "notes": "NOT submitted (inspected 2027-01-02): free listing exists (1 category, 3 keywords, contact data, social links, logo) but registration runs through an account.acompio.com account and the landing page carries a CAPTCHA widget. Stopped before creating an account (account-sprawl + challenge policy). Resume only with the owner present."
+  },
+  {
+    "name": "Waslny - وصلني (wslny.com)",
+    "url": "https://wslny.com",
+    "submissionUrl": "https://wslny.com/register",
+    "wave": "local-eg-directory",
+    "status": "blocked",
+    "liveOrPrUrl": null,
+    "submittedAt": "2027-01-02T00:00:00Z",
+    "notes": "NOT submitted (pre-filled 2027-01-02): direct registration form (no account wall) protected by a CAPTCHA widget. All factual fields entered in the owner's browser and verified by value: specialty text, Arabic+English names and activity (made-to-measure atelier facts only, no em dashes), brand phone + mobile, country Egypt + city Cairo governorate with honest online address text in both languages (no walk-in shop claim), brand inbox email, production /store/ website, Facebook link. Optional phone2/phone3/other socials/logo left empty (no facts). Remaining: the owner solves the CAPTCHA in the open register tab and submits (2-minute finish)."
   }
 ]
